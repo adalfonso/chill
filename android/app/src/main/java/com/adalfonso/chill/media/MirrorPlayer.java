@@ -10,6 +10,7 @@ import androidx.media3.common.util.UnstableApi;
 import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
+import java.util.List;
 
 /**
  * A pretend music player for Android's media system. It plays no sound: it reports
@@ -21,6 +22,21 @@ import com.google.common.util.concurrent.ListenableFuture;
  */
 @UnstableApi
 public final class MirrorPlayer extends SimpleBasePlayer {
+
+  /**
+   * What the car needs to be allowed to ask for before anything is playing: choosing an item
+   * to play. media3 checks these against whichever player the session has at that moment, and
+   * the choice is only handled after the session has been handed to the native player, so
+   * without them the car's tap is rejected up front.
+   */
+  private static final Player.Commands CHOOSE_TO_PLAY =
+      new Player.Commands.Builder()
+          .addAll(
+              Player.COMMAND_SET_MEDIA_ITEM,
+              Player.COMMAND_CHANGE_MEDIA_ITEMS,
+              Player.COMMAND_PREPARE,
+              Player.COMMAND_PLAY_PAUSE)
+          .build();
 
   private final MediaBridgeHub hub;
   // Kept in a field: a method reference makes a new object each time, so the
@@ -50,7 +66,7 @@ public final class MirrorPlayer extends SimpleBasePlayer {
 
     if (state.showMessage()) {
       return new State.Builder()
-          .setAvailableCommands(Player.Commands.EMPTY)
+          .setAvailableCommands(CHOOSE_TO_PLAY)
           .setPlaybackState(Player.STATE_IDLE)
           .build();
     }
@@ -90,7 +106,8 @@ public final class MirrorPlayer extends SimpleBasePlayer {
    */
   private static Player.Commands commandsFor(MirrorState state) {
     Player.Commands.Builder commands =
-        new Player.Commands.Builder()
+        CHOOSE_TO_PLAY
+            .buildUpon()
             .addAll(
                 Player.COMMAND_PLAY_PAUSE,
                 Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
@@ -150,6 +167,19 @@ public final class MirrorPlayer extends SimpleBasePlayer {
     return new MediaItemData.Builder(uid)
         .setMediaItem(new MediaItem.Builder().setMediaId("chill-" + uid).build())
         .build();
+  }
+
+  /** A choice that reached the mirror is ignored: the native player handles what the car picks. */
+  @Override
+  protected ListenableFuture<?> handleSetMediaItems(
+      List<MediaItem> mediaItems, int startIndex, long startPositionMs) {
+    return Futures.immediateVoidFuture();
+  }
+
+  /** The mirror has nothing to prepare. */
+  @Override
+  protected ListenableFuture<?> handlePrepare() {
+    return Futures.immediateVoidFuture();
   }
 
   /**

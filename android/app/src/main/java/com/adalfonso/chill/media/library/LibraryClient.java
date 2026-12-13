@@ -6,7 +6,11 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.function.LongFunction;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -23,6 +27,8 @@ public final class LibraryClient {
   static final int MAX_QUEUE = 500;
 
   private static final String TRPC = "/api/v1/trpc/";
+  private static final Pattern ALBUM_PATH = Pattern.compile("/album/(\\d+)$");
+  private static final Pattern ARTIST_PATH = Pattern.compile("/artist/(\\d+)");
 
   private final AuthedHttp http;
 
@@ -49,7 +55,7 @@ public final class LibraryClient {
 
   /** @return that page of artists, by name */
   public List<Node> artists(int page, int size) throws IOException {
-    return tiles("artist.getArtistTiles", json("options", options(page, size, "[]")), "name", true, LibraryTree::artistId);
+    return tiles("artist.getTiles", json("options", options(page, size, "[]")), "name", true, LibraryTree::artistId);
   }
 
   /** @return that page of one artist's albums */
@@ -77,6 +83,64 @@ public final class LibraryClient {
   /** @return random tracks from the whole library, as the server sent them */
   public List<String> randomTracks(int count) throws IOException {
     return tracks("track.getRandomTracks", json("limit", count, "exclusions", new JSONArray()));
+  }
+
+  /**
+   * Searches artists, albums and tracks. Tracks are shown as their album, because that is where
+   * the server's search points them; the same album is listed once.
+   *
+   * @param query what the user typed
+   * @param limit most results to ask for per kind
+   * @return matching entries, each opening an artist or an album
+   */
+  public List<Node> search(String query, int limit) throws IOException {
+    JSONArray rows =
+        call(
+            "media.search",
+            json(
+                "query", query,
+                "limit", limit,
+                "types", new JSONArray(List.of("artist", "album", "track"))));
+    Map<String, Node> found = new LinkedHashMap<>();
+
+    try {
+      for (int i = 0; i < rows.length(); i++) {
+        JSONObject row = rows.getJSONObject(i);
+        String id = searchId(row.getString("type"), row.optString("path", ""));
+
+        if (id != null) {
+          JSONArray display = row.optJSONArray("displayAs");
+          String subtitle = display != null && display.length() > 1 ? display.optString(1, "") : "";
+
+          found.putIfAbsent(
+              id, new Node(id, row.optString("value", ""), subtitle, null, true, false));
+        }
+      }
+    } catch (JSONException e) {
+      throw new IOException("unreadable library answer", e);
+    }
+
+    return new ArrayList<>(found.values());
+  }
+
+  /**
+   * Works out which list a search result opens from its site path ({@code /artist/1} or
+   * {@code /artist/1/album/2}).
+   *
+   * @return the id of an artist or album, or null when the result has no place to open
+   */
+  private static String searchId(String type, String path) {
+    Matcher album = ALBUM_PATH.matcher(path);
+
+    if (!"artist".equals(type) && album.find()) {
+      return LibraryTree.albumId(Long.parseLong(album.group(1)));
+    }
+
+    Matcher artist = ARTIST_PATH.matcher(path);
+
+    return "artist".equals(type) && artist.matches()
+        ? LibraryTree.artistId(Long.parseLong(artist.group(1)))
+        : null;
   }
 
   /**

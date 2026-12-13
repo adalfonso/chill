@@ -98,4 +98,31 @@ public class LibraryClientTest {
 
     assertThrows(IOException.class, () -> client().playlists(0, 10));
   }
+
+  @Test
+  public void artists_use_the_servers_getTiles_route() throws Exception {
+    body = "{\"result\":{\"data\":[{\"id\":9,\"name\":\"Band\",\"image\":null}]}}";
+
+    Node artist = client().artists(0, 10).get(0);
+
+    assertTrue(urls.get(0).contains("/api/v1/trpc/artist.getTiles?input="));
+    assertEquals("artist:9", artist.id());
+  }
+
+  @Test
+  public void search_opens_artists_and_albums_and_lists_an_album_once() throws Exception {
+    body =
+        "{\"result\":{\"data\":["
+            + "{\"type\":\"artist\",\"value\":\"Love\",\"displayAs\":[\"Love\"],\"path\":\"/artist/3\"},"
+            + "{\"type\":\"album\",\"value\":\"Lovers\",\"displayAs\":[\"Lovers\",\"Love\"],\"path\":\"/artist/3/album/8\"},"
+            + "{\"type\":\"track\",\"value\":\"Lovely\",\"displayAs\":[\"Lovely\",\"Love\"],\"path\":\"/artist/3/album/8\"},"
+            + "{\"type\":\"track\",\"value\":\"Orphan\",\"displayAs\":[\"Orphan\"],\"path\":\"\"}"
+            + "]}}";
+
+    List<Node> results = client().search("love", 20);
+
+    assertEquals(List.of("artist:3", "album:8"), results.stream().map(Node::id).toList());
+    assertEquals("love", lastInput().getString("query"));
+    assertTrue(urls.get(0).contains("/api/v1/trpc/media.search?input="));
+  }
 }

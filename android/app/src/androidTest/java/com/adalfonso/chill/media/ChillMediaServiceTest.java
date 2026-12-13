@@ -253,6 +253,15 @@ public class ChillMediaServiceTest {
   }
 
   @Test
+  public void the_car_may_choose_something_to_play_while_nothing_is_playing() throws Exception {
+    connect();
+
+    assertTrue(onMain(() -> browser.isCommandAvailable(Player.COMMAND_SET_MEDIA_ITEM)));
+    assertTrue(onMain(() -> browser.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)));
+    assertTrue(onMain(() -> browser.isCommandAvailable(Player.COMMAND_PREPARE)));
+  }
+
+  @Test
   public void a_stalled_stream_is_reported_as_buffering() throws Exception {
     hub.publish(
         new MirrorState.Builder()

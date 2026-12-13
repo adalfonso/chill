@@ -1,6 +1,7 @@
 package com.adalfonso.chill.media;
 
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import androidx.annotation.Nullable;
@@ -51,6 +52,9 @@ public final class ChillMediaService extends MediaLibraryService {
   /** Most entries returned for one page of a list; Android Auto shows only a limited number. */
   private static final int MAX_PAGE = 100;
 
+  /** Most results asked for per kind (artists, albums, tracks) in a search. */
+  private static final int SEARCH_LIMIT = 20;
+
   /** How many tracks "Shuffle all" queues. */
   private static final int SHUFFLE_COUNT = 50;
 
@@ -65,6 +69,8 @@ public final class ChillMediaService extends MediaLibraryService {
   private NativePlayback nativePlayback;
   private PlaybackArbiter arbiter;
   private LibraryClient library;
+  private String lastQuery;
+  private List<Node> lastResults = List.of();
 
   /** Creates the players and the media session, and starts watching the hub. */
   @Override
@@ -199,6 +205,21 @@ public final class ChillMediaService extends MediaLibraryService {
   }
 
   /**
+   * Search results, remembering the last query so the car's "how many" and "show me" requests
+   * for it cost one server call.
+   *
+   * @throws IOException when the server cannot answer
+   */
+  private synchronized List<Node> searchResults(String query) throws IOException {
+    if (!query.equals(lastQuery)) {
+      lastResults = library.search(query, SEARCH_LIMIT);
+      lastQuery = query;
+    }
+
+    return lastResults;
+  }
+
+  /**
    * What to play for a chosen entry: the queue it belongs to and where in it to start.
    *
    * @throws IOException when the server cannot answer
@@ -288,7 +309,12 @@ public final class ChillMediaService extends MediaLibraryService {
         MediaLibrarySession mediaSession,
         MediaSession.ControllerInfo browser,
         @Nullable LibraryParams params) {
-      return Futures.immediateFuture(LibraryResult.ofItem(rootItem(), params));
+      // Tells Android Auto this app can be searched
+      Bundle extras = new Bundle();
+      extras.putBoolean("android.media.browse.SEARCH_SUPPORTED", true);
+
+      return Futures.immediateFuture(
+          LibraryResult.ofItem(rootItem(), new LibraryParams.Builder().setExtras(extras).build()));
     }
 
     /**
@@ -312,6 +338,56 @@ public final class ChillMediaService extends MediaLibraryService {
                       .collect(ImmutableList.toImmutableList());
 
               return LibraryResult.ofItemList(items, params);
+            } catch (SignedOutException e) {
+              return LibraryResult.ofItemList(ImmutableList.of(signInItem()), params);
+            } catch (IOException e) {
+              return LibraryResult.<ImmutableList<MediaItem>>ofError(
+                  LibraryResult.RESULT_ERROR_IO);
+            }
+          });
+    }
+
+    /** The car searched: look it up, then say how many results there are. */
+    @Override
+    public ListenableFuture<LibraryResult<Void>> onSearch(
+        MediaLibrarySession mediaSession,
+        MediaSession.ControllerInfo browser,
+        String query,
+        @Nullable LibraryParams params) {
+      network.execute(
+          () -> {
+            try {
+              mediaSession.notifySearchResultChanged(
+                  browser, query, searchResults(query).size(), params);
+            } catch (IOException e) {
+              mediaSession.notifySearchResultChanged(browser, query, 0, params);
+            }
+          });
+
+      return Futures.immediateFuture(LibraryResult.ofVoid());
+    }
+
+    /** Returns one page of the results for a search. */
+    @Override
+    public ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> onGetSearchResult(
+        MediaLibrarySession mediaSession,
+        MediaSession.ControllerInfo browser,
+        String query,
+        int page,
+        int pageSize,
+        @Nullable LibraryParams params) {
+      return network.submit(
+          () -> {
+            try {
+              List<Node> results = searchResults(query);
+              int size = Math.min(Math.max(pageSize, 1), MAX_PAGE);
+              int from = Math.min(page * size, results.size());
+
+              return LibraryResult.ofItemList(
+                  results.subList(from, Math.min(from + size, results.size())).stream()
+                      .map(ChillMediaService.this::toItem)
+                      .collect(ImmutableList.toImmutableList()),
+                  params);
             } catch (SignedOutException e) {
               return LibraryResult.ofItemList(ImmutableList.of(signInItem()), params);
             } catch (IOException e) {
