@@ -248,13 +248,8 @@ public final class ChillMediaService extends MediaLibraryService {
           default -> List.of();
         };
     List<MediaItem> items = nativePlayback.items(tracks);
-    int start = 0;
-
-    for (int i = 0; i < items.size(); i++) {
-      if (items.get(i).mediaId.equals(String.valueOf(target.trackId()))) {
-        start = i;
-      }
-    }
+    int start =
+        LibraryTree.startIndex(items.stream().map(item -> item.mediaId).toList(), target.trackId());
 
     if (items.isEmpty()) {
       throw new IOException("nothing to play");

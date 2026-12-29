@@ -93,6 +93,17 @@ public final class LibraryTree {
   }
 
   /**
+   * Where in a queue playback starts when a track was chosen.
+   *
+   * @param mediaIds the queue's track ids, in order
+   * @param trackId the chosen track, or -1 when a whole list was chosen
+   * @return the chosen track's position (its last, if listed twice), or 0 when it is not there
+   */
+  public static int startIndex(List<String> mediaIds, long trackId) {
+    return Math.max(0, mediaIds.lastIndexOf(String.valueOf(trackId)));
+  }
+
+  /**
    * Works out what an id points at.
    *
    * @param mediaId an id given out by this tree

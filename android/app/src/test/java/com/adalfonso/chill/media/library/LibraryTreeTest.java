@@ -53,4 +53,15 @@ public class LibraryTreeTest {
   public void an_unreadable_track_is_left_out() {
     assertEquals(1, LibraryTree.trackNodes("album:1", List.of("nope", "{\"id\":2}")).size());
   }
+
+  @Test
+  public void playback_starts_at_the_chosen_track() {
+    assertEquals(2, LibraryTree.startIndex(List.of("4", "8", "15"), 15));
+  }
+
+  @Test
+  public void a_track_no_longer_in_the_list_starts_at_the_top() {
+    assertEquals(0, LibraryTree.startIndex(List.of("4", "8"), 99));
+    assertEquals(0, LibraryTree.startIndex(List.of("4", "8"), -1));
+  }
 }

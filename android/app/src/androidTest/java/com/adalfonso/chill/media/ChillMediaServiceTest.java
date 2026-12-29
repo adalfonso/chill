@@ -7,9 +7,11 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeFalse;
 
 import android.content.ComponentName;
 import android.content.Context;
+import android.webkit.CookieManager;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
@@ -20,6 +22,11 @@ import androidx.media3.session.SessionToken;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import com.adalfonso.chill.R;
+import com.adalfonso.chill.media.auth.HttpTransport;
+import com.adalfonso.chill.media.auth.ServerConfig;
+import com.adalfonso.chill.media.auth.SessionAuth;
+import com.adalfonso.chill.media.auth.WebViewCookieJar;
+import com.adalfonso.chill.media.library.LibraryTree;
 import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -47,6 +54,8 @@ public class ChillMediaServiceTest {
   private final CopyOnWriteArrayList<MirrorCommand> commands = new CopyOnWriteArrayList<>();
   private MediaBrowser browser;
 
+  private final ServerConfig server = ServerConfig.fromCapacitor(context);
+
   @Before
   public void setUp() {
     hub.clear();
@@ -60,6 +69,7 @@ public class ChillMediaServiceTest {
     }
 
     hub.teardown();
+    setCookie("test_refresh_token=; Path=/auth/refresh; Secure; Max-Age=0");
   }
 
   private void connect() throws Exception {
@@ -97,6 +107,8 @@ public class ChillMediaServiceTest {
 
   @Test
   public void the_browse_root_lists_shuffle_playlists_albums_and_artists() throws Exception {
+    // A stand-in refresh cookie under its own name, so a real login is left alone
+    setCookie("test_refresh_token=1; Path=/auth/refresh; Secure");
     connect();
 
     LibraryResult<MediaItem> root = onMain(() -> browser.getLibraryRoot(null)).get(10, TimeUnit.SECONDS);
@@ -114,6 +126,27 @@ public class ChillMediaServiceTest {
         children.value.stream()
             .map(item -> item.mediaMetadata.title.toString())
             .collect(java.util.stream.Collectors.toList()));
+  }
+
+  @Test
+  public void a_signed_out_car_sees_only_the_sign_in_message() throws Exception {
+    // Skipped rather than signing a real user out
+    assumeFalse(
+        new SessionAuth(new WebViewCookieJar(), new HttpTransport(), server).hasLogin());
+    connect();
+
+    LibraryResult<ImmutableList<MediaItem>> children =
+        onMain(() -> browser.getChildren(LibraryTree.ROOT, 0, 10, null)).get(10, TimeUnit.SECONDS);
+
+    assertEquals(1, children.value.size());
+    assertEquals(
+        context.getString(R.string.car_sign_in_on_phone),
+        children.value.get(0).mediaMetadata.title.toString());
+  }
+
+  /** Puts a cookie in the WebView's jar, or expires one. */
+  private void setCookie(String cookie) throws Exception {
+    onMain(() -> CookieManager.getInstance().setCookie(server.refreshUrl(), cookie));
   }
 
   @Test
