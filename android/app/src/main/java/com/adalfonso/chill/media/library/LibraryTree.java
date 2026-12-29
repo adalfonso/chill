@@ -97,10 +97,10 @@ public final class LibraryTree {
    *
    * @param mediaIds the queue's track ids, in order
    * @param trackId the chosen track, or -1 when a whole list was chosen
-   * @return the chosen track's position (its last, if listed twice), or 0 when it is not there
+   * @return the chosen track's position (its first, if listed twice), or 0 when it is not there
    */
   public static int startIndex(List<String> mediaIds, long trackId) {
-    return Math.max(0, mediaIds.lastIndexOf(String.valueOf(trackId)));
+    return Math.max(0, mediaIds.indexOf(String.valueOf(trackId)));
   }
 
   /**

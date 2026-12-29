@@ -64,4 +64,9 @@ public class LibraryTreeTest {
     assertEquals(0, LibraryTree.startIndex(List.of("4", "8"), 99));
     assertEquals(0, LibraryTree.startIndex(List.of("4", "8"), -1));
   }
+
+  @Test
+  public void a_track_listed_twice_starts_at_its_first_copy() {
+    assertEquals(1, LibraryTree.startIndex(List.of("4", "8", "15", "8"), 8));
+  }
 }
