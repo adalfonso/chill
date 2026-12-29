@@ -293,7 +293,8 @@ public final class ChillMediaService extends MediaLibraryService {
 
     /**
      * Android asks what to play when the car taps Chill with nothing loaded, even if the app was
-     * killed. The answer is the last saved queue; the native player takes the session first. With
+     * killed. The answer is the last saved queue; the native player takes the session first, but only
+     * when it is to be played, since Android also asks just to describe what was last playing. With
      * no login, which covers a sign-out while this service was not running, the queue is forgotten.
      */
     @Override
@@ -309,7 +310,9 @@ public final class ChillMediaService extends MediaLibraryService {
           .savedQueue()
           .map(
               queue -> {
-                arbiter.onNativeStarted();
+                if (isForPlayback) {
+                  arbiter.onNativeStarted();
+                }
 
                 return Futures.immediateFuture(queue);
               })
