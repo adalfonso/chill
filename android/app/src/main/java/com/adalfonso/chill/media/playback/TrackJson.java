@@ -30,11 +30,26 @@ public final class TrackJson {
 
     return new Track(
         track.getLong("id"),
-        track.optString("title", ""),
-        track.optString("artist", ""),
-        track.optString("album", ""),
+        text(track, "title", "Unknown Title"),
+        text(track, "artist", "Unknown Artist"),
+        text(track, "album", "Unknown Album"),
         durationMs(track.opt("duration")),
         track.isNull("album_art_filename") ? null : track.optString("album_art_filename", null));
+  }
+
+  /**
+   * Reads a text field, labelling a missing one the way the web app does. Android's own org.json
+   * reads a JSON null as the text "null", so null is checked for first.
+   *
+   * @param track the track
+   * @param name the field to read
+   * @param unknown what to show when there is no value
+   * @return the text, or {@code unknown} when the field is null, missing or empty
+   */
+  private static String text(JSONObject track, String name, String unknown) {
+    String value = track.isNull(name) ? "" : track.optString(name, "");
+
+    return value.isEmpty() ? unknown : value;
   }
 
   /**
