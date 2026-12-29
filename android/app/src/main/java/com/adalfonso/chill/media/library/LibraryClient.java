@@ -45,22 +45,22 @@ public final class LibraryClient {
    * @return that page of playlists
    */
   public List<Node> playlists(int page, int size) throws IOException {
-    return tiles("playlist.index", json("options", options(page, size, "[]")), "title", false, LibraryTree::playlistId);
+    return fetchTiles("playlist.index", json("options", options(page, size, "[]")), "title", false, LibraryTree::playlistId);
   }
 
   /** @return that page of albums, by title */
   public List<Node> albums(int page, int size) throws IOException {
-    return tiles("album.getTiles", json("options", options(page, size, "[]")), "name", true, LibraryTree::albumId);
+    return fetchTiles("album.getTiles", json("options", options(page, size, "[]")), "name", true, LibraryTree::albumId);
   }
 
   /** @return that page of artists, by name */
   public List<Node> artists(int page, int size) throws IOException {
-    return tiles("artist.getTiles", json("options", options(page, size, "[]")), "name", true, LibraryTree::artistId);
+    return fetchTiles("artist.getTiles", json("options", options(page, size, "[]")), "name", true, LibraryTree::artistId);
   }
 
   /** @return that page of one artist's albums */
   public List<Node> artistAlbums(long artistId, int page, int size) throws IOException {
-    return tiles(
+    return fetchTiles(
         "album.getTiles",
         json("filter", json("artist_id", artistId), "options", options(page, size, "[]")),
         "name",
@@ -72,17 +72,17 @@ public final class LibraryClient {
   public List<String> albumTracks(long albumId) throws IOException {
     String order = "[{\"disc_number\":\"asc\"},{\"number\":\"asc\"}]";
 
-    return tracks("track.get", json("album_id", albumId, "options", options(0, MAX_QUEUE, order)));
+    return fetchTracks("track.get", json("album_id", albumId, "options", options(0, MAX_QUEUE, order)));
   }
 
   /** @return a playlist's tracks in order, as the server sent them */
   public List<String> playlistTracks(long playlistId) throws IOException {
-    return tracks("playlist.tracks", json("id", playlistId, "options", options(0, MAX_QUEUE, "[]")));
+    return fetchTracks("playlist.tracks", json("id", playlistId, "options", options(0, MAX_QUEUE, "[]")));
   }
 
   /** @return random tracks from the whole library, as the server sent them */
   public List<String> randomTracks(int count) throws IOException {
-    return tracks("track.getRandomTracks", json("limit", count, "exclusions", new JSONArray()));
+    return fetchTracks("track.getRandomTracks", json("limit", count, "exclusions", new JSONArray()));
   }
 
   /**
@@ -95,7 +95,7 @@ public final class LibraryClient {
    */
   public List<Node> search(String query, int limit) throws IOException {
     JSONArray rows =
-        call(
+        fetchRows(
             "media.search",
             json(
                 "query", query,
@@ -177,10 +177,10 @@ public final class LibraryClient {
    * @param hasImage whether rows carry an {@code image} cover filename
    * @param idOf builds an entry's id from the row's id
    */
-  private List<Node> tiles(
+  private List<Node> fetchTiles(
       String route, JSONObject input, String nameField, boolean hasImage, LongFunction<String> idOf)
       throws IOException {
-    JSONArray rows = call(route, input);
+    JSONArray rows = fetchRows(route, input);
     List<Node> nodes = new ArrayList<>();
 
     try {
@@ -197,8 +197,8 @@ public final class LibraryClient {
     return nodes;
   }
 
-  private List<String> tracks(String route, JSONObject input) throws IOException {
-    JSONArray rows = call(route, input);
+  private List<String> fetchTracks(String route, JSONObject input) throws IOException {
+    JSONArray rows = fetchRows(route, input);
     List<String> tracks = new ArrayList<>();
 
     try {
@@ -217,7 +217,7 @@ public final class LibraryClient {
    *
    * @throws IOException when the server errors or answers with something unreadable
    */
-  private JSONArray call(String route, JSONObject input) throws IOException {
+  private JSONArray fetchRows(String route, JSONObject input) throws IOException {
     String path = TRPC + route + "?input=" + URLEncoder.encode(input.toString(), StandardCharsets.UTF_8);
     Reply reply = http.get(path);
 
