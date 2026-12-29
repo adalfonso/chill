@@ -22,6 +22,10 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
+    // Lets unit tests read the request list shared with the web tests
+    sourceSets {
+        test.resources.srcDirs += '../../tests/fixtures'
+    }
 }
 
 repositories {

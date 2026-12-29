@@ -1,0 +1,60 @@
+[
+  {
+    "call": "playlists",
+    "route": "playlist.index",
+    "input": { "options": { "limit": 50, "page": 2, "offset": 0, "sort": [] } }
+  },
+  {
+    "call": "albums",
+    "route": "album.getTiles",
+    "input": { "options": { "limit": 50, "page": 2, "offset": 0, "sort": [] } }
+  },
+  {
+    "call": "artists",
+    "route": "artist.getTiles",
+    "input": { "options": { "limit": 50, "page": 2, "offset": 0, "sort": [] } }
+  },
+  {
+    "call": "artistAlbums",
+    "route": "album.getTiles",
+    "input": {
+      "filter": { "artist_id": 3 },
+      "options": { "limit": 50, "page": 2, "offset": 0, "sort": [] }
+    }
+  },
+  {
+    "call": "albumTracks",
+    "route": "track.get",
+    "input": {
+      "album_id": 7,
+      "options": {
+        "limit": 500,
+        "page": 0,
+        "offset": 0,
+        "sort": [{ "disc_number": "asc" }, { "number": "asc" }]
+      }
+    }
+  },
+  {
+    "call": "playlistTracks",
+    "route": "playlist.tracks",
+    "input": {
+      "id": 5,
+      "options": { "limit": 500, "page": 0, "offset": 0, "sort": [] }
+    }
+  },
+  {
+    "call": "randomTracks",
+    "route": "track.getRandomTracks",
+    "input": { "limit": 50, "exclusions": [] }
+  },
+  {
+    "call": "search",
+    "route": "media.search",
+    "input": {
+      "query": "love",
+      "limit": 20,
+      "types": ["artist", "album", "track"]
+    }
+  }
+]
