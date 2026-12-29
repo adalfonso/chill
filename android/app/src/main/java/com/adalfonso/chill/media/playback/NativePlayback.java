@@ -86,6 +86,23 @@ public final class NativePlayback {
                     items(saved.tracks()), saved.index(), saved.positionMs()));
   }
 
+  /**
+   * Drops the queue for good, for when the user signs out. The player is emptied first so nothing
+   * more can be saved, and the file is then deleted on the thread that does the saving, so the
+   * delete runs after any save still waiting there. After {@link #release} that thread takes no
+   * more work, so the file is deleted directly.
+   */
+  public void forget() {
+    if (background.isShutdown()) {
+      store.delete();
+
+      return;
+    }
+
+    player.clearMediaItems();
+    background.execute(store::delete);
+  }
+
   /** Saves the queue one last time and frees the player. */
   public void release() {
     save();

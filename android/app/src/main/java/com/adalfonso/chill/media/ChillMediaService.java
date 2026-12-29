@@ -123,10 +123,12 @@ public final class ChillMediaService extends MediaLibraryService {
     arbiter.onWebViewState(hub.state().isPlaying);
   }
 
-  /** The login is gone: forget the saved queue and stop the native player. */
+  /**
+   * The login is gone: stop the native player and forget the saved queue. A refresh reports this
+   * from a background thread, so the work is handed to the main thread, where the player lives.
+   */
   private void onSignedOut() {
-    queueStore.delete();
-    new Handler(Looper.getMainLooper()).post(() -> nativePlayback.player().clearMediaItems());
+    new Handler(Looper.getMainLooper()).post(() -> nativePlayback.forget());
   }
 
   /** The top of the browse tree. */
