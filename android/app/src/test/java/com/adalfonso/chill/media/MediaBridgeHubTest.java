@@ -136,4 +136,19 @@ public class MediaBridgeHubTest {
 
     assertTrue(hub.state().hasTrack);
   }
+
+  @Test
+  public void sign_out_listeners_hear_only_a_sign_out() {
+    MediaBridgeHub hub = new MediaBridgeHub(() -> 0, Runnable::run);
+    int[] heard = {0};
+    Runnable listener = () -> heard[0]++;
+    hub.addSignOutListener(listener);
+
+    hub.clear();
+    hub.markSignedOut();
+    hub.removeSignOutListener(listener);
+    hub.markSignedOut();
+
+    assertEquals(1, heard[0]);
+  }
 }

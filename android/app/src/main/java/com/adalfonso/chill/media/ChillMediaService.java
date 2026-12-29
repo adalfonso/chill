@@ -60,11 +60,13 @@ public final class ChillMediaService extends MediaLibraryService {
 
   private final MediaBridgeHub hub = MediaBridgeHub.instance();
   private final MediaBridgeHub.StateListener hubListener = this::onHubChanged;
+  private final Runnable signOutListener = this::onSignedOut;
   private final ListeningExecutorService network =
       MoreExecutors.listeningDecorator(Executors.newFixedThreadPool(2));
   private MirrorPlayer player;
   private MediaLibrarySession session;
   private ServerConfig server;
+  private SessionAuth auth;
   private QueueStore queueStore;
   private NativePlayback nativePlayback;
   private PlaybackArbiter arbiter;
@@ -80,7 +82,7 @@ public final class ChillMediaService extends MediaLibraryService {
 
     server = ServerConfig.fromCapacitor(this);
     HttpTransport transport = new HttpTransport();
-    SessionAuth auth = new SessionAuth(new WebViewCookieJar(), transport, server);
+    auth = new SessionAuth(new WebViewCookieJar(), transport, server);
     AuthedHttp http = new AuthedHttp(auth, transport, server);
     library = new LibraryClient(http);
     // The no-backup folder keeps the queue out of Android's cloud backups
@@ -97,6 +99,7 @@ public final class ChillMediaService extends MediaLibraryService {
             .setBitmapLoader(new AuthedBitmapLoader(http, server))
             .build();
     hub.addStateListener(hubListener);
+    hub.addSignOutListener(signOutListener);
   }
 
   /** Hands Android the session when an app such as Android Auto connects. */
@@ -110,6 +113,7 @@ public final class ChillMediaService extends MediaLibraryService {
   @Override
   public void onDestroy() {
     hub.removeStateListener(hubListener);
+    hub.removeSignOutListener(signOutListener);
     network.shutdown();
     session.release();
     nativePlayback.release();
@@ -124,8 +128,9 @@ public final class ChillMediaService extends MediaLibraryService {
   }
 
   /**
-   * The login is gone: stop the native player and forget the saved queue. A refresh reports this
-   * from a background thread, so the work is handed to the main thread, where the player lives.
+   * The login is gone: stop the native player and forget the saved queue. The web page signing out
+   * and a failed refresh both report this, the latter from a background thread, so the work is
+   * handed to the main thread, where the player lives.
    */
   private void onSignedOut() {
     new Handler(Looper.getMainLooper()).post(() -> nativePlayback.forget());
@@ -286,11 +291,18 @@ public final class ChillMediaService extends MediaLibraryService {
 
     /**
      * Android asks what to play when the car taps Chill with nothing loaded, even if the app was
-     * killed. The answer is the last saved queue; the native player takes the session first.
+     * killed. The answer is the last saved queue; the native player takes the session first. With
+     * no login, which covers a sign-out while this service was not running, the queue is forgotten.
      */
     @Override
     public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onPlaybackResumption(
         MediaSession mediaSession, MediaSession.ControllerInfo controller, boolean isForPlayback) {
+      if (!auth.hasLogin()) {
+        queueStore.delete();
+
+        return Futures.immediateFailedFuture(new UnsupportedOperationException("signed out"));
+      }
+
       return nativePlayback
           .savedQueue()
           .map(

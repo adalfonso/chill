@@ -47,6 +47,18 @@ public final class SessionAuth {
   }
 
   /**
+   * Whether there is a login to refresh. Looks for the refresh cookie by name, since other cookies
+   * outlive a sign-out and the access cookie expires while still signed in.
+   *
+   * @return true when the refresh cookie is in the jar
+   */
+  public boolean hasLogin() {
+    String cookies = jar.cookies(server.refreshUrl());
+
+    return cookies != null && cookies.contains("refresh_token=");
+  }
+
+  /**
    * Gets a new access token. Blocks, so call it off the main thread. Callers arriving while
    * a refresh runs wait for it and get its result.
    */

@@ -25,6 +25,7 @@ public final class MediaBridgeHub {
     void send(MirrorCommand command);
   }
 
+  private final CopyOnWriteArrayList<Runnable> signOutListeners = new CopyOnWriteArrayList<>();
   private final LongSupplier clock;
   private final Executor listenerExecutor;
   private final CopyOnWriteArrayList<StateListener> listeners = new CopyOnWriteArrayList<>();
@@ -87,10 +88,14 @@ public final class MediaBridgeHub {
     clear();
   }
 
-  /** The user signed out: clears the playback and ignores pushes until {@link #markSignedIn}. */
+  /**
+   * The user signed out: clears the playback, tells the sign-out listeners and ignores pushes until
+   * {@link #markSignedIn}.
+   */
   public void markSignedOut() {
     signedOut = true;
     clear();
+    listenerExecutor.execute(() -> signOutListeners.forEach(Runnable::run));
   }
 
   /** A page other than the login page is loading, so pushes are accepted again. */
@@ -124,6 +129,24 @@ public final class MediaBridgeHub {
   /** Stops telling a registered listener. */
   public void removeStateListener(StateListener listener) {
     listeners.remove(listener);
+  }
+
+  /**
+   * Registers someone to be told, on the main thread, each time the web page signs out.
+   *
+   * @param listener what to run
+   */
+  public void addSignOutListener(Runnable listener) {
+    signOutListeners.add(listener);
+  }
+
+  /**
+   * Stops telling a registered sign-out listener.
+   *
+   * @param listener the one to remove
+   */
+  public void removeSignOutListener(Runnable listener) {
+    signOutListeners.remove(listener);
   }
 
   /** Tells every listener, on the main thread, that the state changed. */

@@ -1,6 +1,7 @@
 package com.adalfonso.chill.media.auth;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
@@ -147,5 +148,16 @@ public class SessionAuthTest {
     assertEquals(1, calls.get());
     assertEquals(SessionAuth.Outcome.REFRESHED, results[0]);
     assertEquals(SessionAuth.Outcome.REFRESHED, results[1]);
+  }
+
+  @Test
+  public void only_the_refresh_cookie_counts_as_a_login() {
+    assertTrue(auth().hasLogin());
+
+    jar.byUrl.put(REFRESH_URL, "device_id=d1");
+    assertFalse(auth().hasLogin());
+
+    jar.byUrl.remove(REFRESH_URL);
+    assertFalse(auth().hasLogin());
   }
 }
