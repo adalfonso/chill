@@ -185,22 +185,29 @@ public final class ChillMediaService extends MediaLibraryService {
   }
 
   /**
-   * The entries under a place in the tree.
+   * The entries under a place in the tree. The top is built without asking the server, so it checks
+   * for a login itself.
    *
    * @throws IOException when the server cannot answer
+   * @throws SignedOutException when nobody is signed in
    */
   private List<Node> children(String parentId, int page, int pageSize) throws IOException {
     int size = Math.min(Math.max(pageSize, 1), MAX_PAGE);
     LibraryTree.Target target = LibraryTree.parse(parentId);
 
     return switch (target.kind()) {
-      case ROOT ->
-          LibraryTree.rootChildren(
-              List.of(
-                  getString(R.string.car_shuffle_all),
-                  getString(R.string.car_playlists),
-                  getString(R.string.car_albums),
-                  getString(R.string.car_artists)));
+      case ROOT -> {
+        if (!auth.hasLogin()) {
+          throw new SignedOutException();
+        }
+
+        yield LibraryTree.rootChildren(
+            List.of(
+                getString(R.string.car_shuffle_all),
+                getString(R.string.car_playlists),
+                getString(R.string.car_albums),
+                getString(R.string.car_artists)));
+      }
       case PLAYLIST_LIST -> library.playlists(page, size);
       case ALBUM_LIST -> library.albums(page, size);
       case ARTIST_LIST -> library.artists(page, size);
