@@ -4,6 +4,7 @@ import static com.adalfonso.chill.media.TestSupport.onMain;
 import static com.adalfonso.chill.media.TestSupport.waitUntil;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeFalse;
 
 import android.content.ComponentName;
 import android.content.Context;
@@ -14,6 +15,11 @@ import android.support.v4.media.session.PlaybackStateCompat;
 import androidx.media3.common.util.UnstableApi;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import com.adalfonso.chill.R;
+import com.adalfonso.chill.media.auth.HttpTransport;
+import com.adalfonso.chill.media.auth.ServerConfig;
+import com.adalfonso.chill.media.auth.SessionAuth;
+import com.adalfonso.chill.media.auth.WebViewCookieJar;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -166,6 +172,35 @@ public class LegacySessionViewTest {
     waitUntil(() -> commands.size() >= 3);
     assertEquals(MirrorCommand.Action.SEEK, commands.get(2).action());
     assertEquals(30.0, commands.get(2).positionSeconds(), 0.001);
+  }
+
+  @Test
+  public void choosing_a_list_while_signed_out_tells_the_car_why() throws Exception {
+    // Skipped rather than signing a real user out
+    assumeFalse(
+        new SessionAuth(
+                new WebViewCookieJar(), new HttpTransport(), ServerConfig.fromCapacitor(context))
+            .hasLogin());
+    connect();
+
+    // The error is not fatal, so it is cleared straight after; every update has to be recorded
+    CopyOnWriteArrayList<String> errors = new CopyOnWriteArrayList<>();
+    onMain(
+        () ->
+            controller.registerCallback(
+                new MediaControllerCompat.Callback() {
+                  @Override
+                  public void onPlaybackStateChanged(PlaybackStateCompat state) {
+                    if (state.getErrorMessage() != null) {
+                      errors.add(state.getErrorMessage().toString());
+                    }
+                  }
+                }));
+
+    controller.getTransportControls().playFromMediaId("album:1", null);
+    waitUntil(() -> !errors.isEmpty());
+
+    assertEquals(context.getString(R.string.car_sign_in_on_phone), errors.get(0));
   }
 
   @Test

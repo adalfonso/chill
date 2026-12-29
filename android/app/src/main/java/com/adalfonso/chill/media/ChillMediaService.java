@@ -13,6 +13,7 @@ import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.session.LibraryResult;
 import androidx.media3.session.MediaLibraryService;
 import androidx.media3.session.MediaSession;
+import androidx.media3.session.SessionError;
 import com.adalfonso.chill.R;
 import com.adalfonso.chill.media.auth.AuthedHttp;
 import com.adalfonso.chill.media.auth.HttpTransport;
@@ -29,6 +30,7 @@ import com.adalfonso.chill.media.playback.NativePlayerFactory;
 import com.adalfonso.chill.media.playback.PlaybackArbiter;
 import com.adalfonso.chill.media.playback.QueueStore;
 import com.google.common.collect.ImmutableList;
+import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListeningExecutorService;
@@ -431,7 +433,8 @@ public final class ChillMediaService extends MediaLibraryService {
     /**
      * The car chose something to play. It is turned into its queue (the album or playlist it is
      * in, or random tracks), the native player takes the session, and playback starts at the
-     * chosen track. Anything that is not from our tree is left to media3's default.
+     * chosen track. Anything that is not from our tree is left to media3's default. When the queue
+     * cannot be fetched, the car is told why.
      */
     @Override
     public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onSetMediaItems(
@@ -450,13 +453,43 @@ public final class ChillMediaService extends MediaLibraryService {
             mediaSession, controller, mediaItems, startIndex, startPositionMs);
       }
 
+      ListenableFuture<MediaSession.MediaItemsWithStartPosition> fetched =
+          network.submit(() -> queueFor(mediaItems.get(0).mediaId));
+      reportFailure(fetched);
+
       // The queue is fetched off the main thread; the player swap must happen on it
       return Futures.transform(
-          network.submit(() -> queueFor(mediaItems.get(0).mediaId)),
+          fetched,
           queue -> {
             arbiter.onNativeStarted();
 
             return queue;
+          },
+          ContextCompat.getMainExecutor(ChillMediaService.this));
+    }
+
+    /**
+     * Shows an error in the car if fetching a chosen queue fails, since media3 says nothing itself.
+     *
+     * @param fetched the queue being fetched
+     */
+    private void reportFailure(ListenableFuture<?> fetched) {
+      Futures.addCallback(
+          fetched,
+          new FutureCallback<Object>() {
+            @Override
+            public void onSuccess(Object queue) {}
+
+            @Override
+            public void onFailure(Throwable cause) {
+              session.sendError(
+                  cause instanceof SignedOutException
+                      ? new SessionError(
+                          SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED,
+                          getString(R.string.car_sign_in_on_phone))
+                      : new SessionError(
+                          SessionError.ERROR_IO, getString(R.string.car_play_failed)));
+            }
           },
           ContextCompat.getMainExecutor(ChillMediaService.this));
     }
