@@ -188,11 +188,13 @@ public final class NativePlayback {
       return;
     }
 
+    // A finished queue resumes from the top; saved at its end, resuming would play nothing
+    boolean finished = player.getPlaybackState() == Player.STATE_ENDED;
     QueueSnapshot snapshot =
         new QueueSnapshot(
             tracks,
-            player.getCurrentMediaItemIndex(),
-            Math.max(0, player.getCurrentPosition()),
+            finished ? 0 : player.getCurrentMediaItemIndex(),
+            finished ? 0 : Math.max(0, player.getCurrentPosition()),
             false,
             List.of());
 

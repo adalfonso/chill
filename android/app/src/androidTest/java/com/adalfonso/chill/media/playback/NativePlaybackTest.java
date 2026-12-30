@@ -9,6 +9,7 @@ import androidx.annotation.Nullable;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.datasource.ByteArrayDataSource;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.HttpDataSource;
@@ -24,6 +25,9 @@ import com.adalfonso.chill.media.auth.Reply;
 import com.adalfonso.chill.media.auth.ServerConfig;
 import com.adalfonso.chill.media.auth.SessionAuth;
 import java.io.File;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +41,7 @@ import org.junit.runner.RunWith;
 
 /**
  * Runs {@link NativePlayback} over a real ExoPlayer and a real queue file. The server is faked:
- * every stream is refused with a 401, and the login refresh answers whatever the test sets.
+ * streams are refused with a 401 unless a test supplies audio, and the login refresh answers whatever the test sets.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4.class)
@@ -53,6 +57,7 @@ public class NativePlaybackTest {
   private final AtomicInteger errors = new AtomicInteger();
   private volatile int refreshStatus = 200;
   private NativePlayback playback;
+  private DataSource.Factory source = RefusedSource::new;
 
   @After
   public void tearDown() {
@@ -75,6 +80,28 @@ public class NativePlaybackTest {
         saved.mediaItems.stream().map(item -> item.mediaId).collect(Collectors.toList()));
     assertEquals(1, saved.startIndex);
     assertEquals(30_000, saved.startPositionMs);
+  }
+
+  @Test
+  public void a_finished_queue_resumes_from_the_top() throws Exception {
+    byte[] audio = silence();
+    source = () -> new ByteArrayDataSource(audio);
+    start();
+    onMain(
+        () -> {
+          playback.player().setMediaItems(playback.items(tracks(2)), 1, 0);
+          playback.player().prepare();
+          playback.player().play();
+        });
+    waitUntil(this::finished);
+    release();
+    Thread.sleep(1_000);
+
+    start();
+    MediaSession.MediaItemsWithStartPosition saved = playback.savedQueue().orElseThrow();
+
+    assertEquals(0, saved.startIndex);
+    assertEquals(0, saved.startPositionMs);
   }
 
   @Test
@@ -116,6 +143,34 @@ public class NativePlaybackTest {
     waitUntil(() -> refreshes.get() == 2);
   }
 
+  private boolean finished() {
+    boolean[] ended = {false};
+    onMain(() -> ended[0] = playback.player().getPlaybackState() == Player.STATE_ENDED);
+
+    return ended[0];
+  }
+
+  /** A tenth of a second of silence as a WAV file: 8 kHz, one channel, 16 bits. */
+  private static byte[] silence() {
+    int size = 1_600;
+
+    return ByteBuffer.allocate(44 + size)
+        .order(ByteOrder.LITTLE_ENDIAN)
+        .put("RIFF".getBytes(StandardCharsets.US_ASCII))
+        .putInt(36 + size)
+        .put("WAVEfmt ".getBytes(StandardCharsets.US_ASCII))
+        .putInt(16)
+        .putShort((short) 1)
+        .putShort((short) 1)
+        .putInt(8_000)
+        .putInt(16_000)
+        .putShort((short) 2)
+        .putShort((short) 16)
+        .put("data".getBytes(StandardCharsets.US_ASCII))
+        .putInt(size)
+        .array();
+  }
+
   private void play() {
     onMain(
         () -> {
@@ -149,7 +204,7 @@ public class NativePlaybackTest {
         () -> {
           ExoPlayer exo =
               new ExoPlayer.Builder(context)
-                  .setMediaSourceFactory(new DefaultMediaSourceFactory(RefusedSource::new))
+                  .setMediaSourceFactory(new DefaultMediaSourceFactory(source))
                   .build();
           exo.addListener(
               new Player.Listener() {
