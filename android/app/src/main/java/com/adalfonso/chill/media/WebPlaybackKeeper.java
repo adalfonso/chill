@@ -55,7 +55,8 @@ final class WebPlaybackKeeper {
         this.context
             .getSystemService(PowerManager.class)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "chill:web-playback");
-    // Each report renews the one lock, so a single release must be enough to let go of it
+    // Each report renews the one lock, so a single release must be enough to let go of it. It
+    // also makes releasing a lock that is not held, or that ran out, do nothing
     wakeLock.setReferenceCounted(false);
     hub.addStateListener(hubListener);
   }
@@ -63,7 +64,7 @@ final class WebPlaybackKeeper {
   /** Stops watching, lets the processor sleep and disconnects; the page is gone. */
   void release() {
     hub.removeStateListener(hubListener);
-    letSleep();
+    wakeLock.release();
 
     if (connection != null) {
       ListenableFuture<MediaController> closing = connection;
@@ -84,14 +85,11 @@ final class WebPlaybackKeeper {
 
   /**
    * Reacts to a report from the page. A pause only lets the processor sleep: the connection stays,
-   * and media3 itself decides when a paused service stops being a foreground one. Playback on
-   * another device, which the phone only controls, does not count as playing.
+   * and media3 itself decides when a paused service stops being a foreground one.
    */
   private void onStateChanged() {
-    MirrorState state = hub.state();
-
-    if (!state.isPlaying || state.showMessage()) {
-      letSleep();
+    if (!isPlayingHere(hub.state())) {
+      wakeLock.release();
 
       return;
     }
@@ -103,11 +101,15 @@ final class WebPlaybackKeeper {
     }
   }
 
-  /** Lets the processor sleep again, if it was being kept awake. */
-  private void letSleep() {
-    if (wakeLock.isHeld()) {
-      wakeLock.release();
-    }
+  /**
+   * Whether the page itself is playing. Playback on another device, which the phone only controls,
+   * does not count.
+   *
+   * @param state the page's latest report
+   * @return true when this phone is the one playing
+   */
+  private static boolean isPlayingHere(MirrorState state) {
+    return state.isPlaying && state.hasTrack && !state.remote;
   }
 
   /**
@@ -115,12 +117,19 @@ final class WebPlaybackKeeper {
    * lost is forgotten, so the page's next report tries again.
    */
   private void connect() {
+    // Name the service to connect to
     SessionToken token =
         new SessionToken(context, new ComponentName(context, ChillMediaService.class));
+    // Start connecting; this finishes later
     ListenableFuture<MediaController> attempt =
         new MediaController.Builder(context, token)
             .setListener(
                 new MediaController.Listener() {
+                  /**
+                   * Forgets a lost connection.
+                   *
+                   * @param controller the connection that was lost
+                   */
                   @Override
                   public void onDisconnected(MediaController controller) {
                     connection = null;
@@ -128,13 +137,26 @@ final class WebPlaybackKeeper {
                 })
             .buildAsync();
 
+    // Remember the attempt right away, so a report that arrives meanwhile does not start another
     connection = attempt;
+
+    // Clear it again if it fails
     Futures.addCallback(
         attempt,
         new FutureCallback<MediaController>() {
+          /**
+           * Does nothing: being connected is all that is needed.
+           *
+           * @param controller the finished connection
+           */
           @Override
           public void onSuccess(MediaController controller) {}
 
+          /**
+           * Forgets an attempt that failed.
+           *
+           * @param cause why it failed
+           */
           @Override
           public void onFailure(Throwable cause) {
             // A cancelled attempt may already have been replaced by a newer one

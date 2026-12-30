@@ -84,6 +84,20 @@ public class WebPlaybackKeeperTest {
   }
 
   @Test
+  public void releasing_lets_the_phone_sleep_and_ignores_later_reports() throws Exception {
+    hub.publish(state("1", true, false, false));
+    waitUntil(keeper::isKeepingAwake);
+
+    // On its own, without the hub being cleared, so only the release can explain the result
+    onMain(() -> keeper.release());
+    assertFalse(onMain(keeper::isKeepingAwake));
+
+    hub.publish(state("2", true, false, false));
+    Thread.sleep(SETTLE_MS);
+    assertFalse(onMain(keeper::isKeepingAwake));
+  }
+
+  @Test
   public void losing_the_page_while_playing_ends_the_foreground_service() throws Exception {
     hub.publish(state("1", true, false, false));
     waitUntil(this::inForeground);
@@ -96,7 +110,15 @@ public class WebPlaybackKeeperTest {
     assertFalse(onMain(keeper::isKeepingAwake));
   }
 
-  /** A report from the page about a track in the middle of a queue. */
+  /**
+   * A report from the page about a track in the middle of a queue.
+   *
+   * @param id the track's id
+   * @param playing whether it is playing
+   * @param buffering whether it is stalled
+   * @param remote whether the phone is only controlling another device
+   * @return the report
+   */
   private static MirrorState state(
       String id, boolean playing, boolean buffering, boolean remote) {
     return new MirrorState.Builder()
@@ -107,7 +129,11 @@ public class WebPlaybackKeeperTest {
         .build();
   }
 
-  /** Whether Android has the media service running as a foreground service. */
+  /**
+   * Whether Android has the media service running as a foreground service.
+   *
+   * @return true when it is running in the foreground
+   */
   @SuppressWarnings("deprecation") // Still reports an app's own services
   private boolean inForeground() {
     return context

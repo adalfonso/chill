@@ -72,11 +72,10 @@ note which in the results). Each line names the requirement it checks.
 **Before anything else (the plan's go/no-go check)**
 
 Do this with no car connected, since a connected car also keeps the app alive.
-For the last item, pause from the lock screen instead of the car.
 
 - [ ] With the app in the background and the screen off, audio keeps playing.
 - [ ] With the screen off, a track advances to the next one on its own.
-- [ ] With the screen off, a pause from the car still pauses the phone.
+- [ ] A pause from the lock screen still pauses the phone.
 
 If any of these fail, stop and check that the service is in the foreground
 while the page plays:
