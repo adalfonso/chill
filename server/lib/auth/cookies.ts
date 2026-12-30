@@ -89,18 +89,27 @@ export const refreshTokenCookieOptions = (): CookieOptions => ({
  * actually remove it -- the bare call defaults to `path: "/"`, which
  * matches here but not for the refresh cookie below.
  *
+ * It also needs `secure`: clearing is just setting the cookie again with a
+ * past expiry, and a client ignores any `__Secure-` cookie sent without it,
+ * which would leave the old cookie in place.
+ *
  * @returns options for `res.clearCookie(ACCESS_TOKEN_COOKIE, ...)`
  */
 export const clearAccessTokenCookieOptions = (): CookieOptions => ({
+  secure: !allow_insecure_cookies,
   path: "/",
 });
 
 /**
  * Clear options for the refresh token
  *
+ * Needs the matching `path` and `secure` for the same reasons as the access
+ * token's clear options above.
+ *
  * @returns options for `res.clearCookie(REFRESH_TOKEN_COOKIE, ...)`
  */
 export const clearRefreshTokenCookieOptions = (): CookieOptions => ({
+  secure: !allow_insecure_cookies,
   path: REFRESH_TOKEN_PATH,
 });
 
