@@ -12,7 +12,10 @@ import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.MoreExecutors;
 import java.io.IOException;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Loads the playing track's cover for the car with the user's login. Android Auto's own fetch
@@ -23,10 +26,16 @@ import java.util.concurrent.Executors;
 @UnstableApi
 public final class AuthedBitmapLoader implements BitmapLoader {
 
+  /** Most covers loaded at once. */
+  private static final int THREADS = 2;
+
+  /** How long a thread with nothing to do is kept. */
+  private static final long IDLE_SECONDS = 30;
+
   private final AuthedHttp http;
   private final ServerConfig server;
   private final ListeningExecutorService executor =
-      MoreExecutors.listeningDecorator(Executors.newFixedThreadPool(2));
+      MoreExecutors.listeningDecorator(threadsThatEnd());
 
   /**
    * @param http signs each request with the user's login
@@ -68,6 +77,21 @@ public final class AuthedBitmapLoader implements BitmapLoader {
   @Override
   public ListenableFuture<Bitmap> loadBitmap(Uri uri) {
     return executor.submit(() -> fetch(uri.toString()));
+  }
+
+  /**
+   * Builds the threads covers load on. They end by themselves when idle, because nothing tells this
+   * loader that the service using it has stopped. A cover asked for later starts a new one.
+   *
+   * @return the thread pool
+   */
+  private static ExecutorService threadsThatEnd() {
+    ThreadPoolExecutor pool =
+        new ThreadPoolExecutor(
+            THREADS, THREADS, IDLE_SECONDS, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+    pool.allowCoreThreadTimeOut(true);
+
+    return pool;
   }
 
   /**
