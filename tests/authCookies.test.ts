@@ -131,11 +131,14 @@ describe("INSECURE_DEV_COOKIES dev switch", () => {
     ["development", "false"],
     ["production", "true"],
     ["test", "true"],
-  ])("stays Secure and prefixed for NODE_ENV=%s, switch=%s", async (env, value) => {
-    const cookies = await loadWithEnv(env, value);
+  ])(
+    "stays Secure and prefixed for NODE_ENV=%s, switch=%s",
+    async (env, value) => {
+      const cookies = await loadWithEnv(env, value);
 
-    expect(cookies.ACCESS_TOKEN_COOKIE).toBe("__Secure-access_token");
-    expect(cookies.accessTokenCookieOptions().secure).toBe(true);
-    expect(cookies.refreshTokenCookieOptions().secure).toBe(true);
-  });
+      expect(cookies.ACCESS_TOKEN_COOKIE).toBe("__Secure-access_token");
+      expect(cookies.accessTokenCookieOptions().secure).toBe(true);
+      expect(cookies.refreshTokenCookieOptions().secure).toBe(true);
+    },
+  );
 });
