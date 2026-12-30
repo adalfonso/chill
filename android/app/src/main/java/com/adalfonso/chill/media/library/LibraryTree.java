@@ -43,7 +43,6 @@ public final class LibraryTree {
   private LibraryTree() {}
 
   /**
-   * @param rootTitle the app's name, shown for the top of the tree
    * @param labels titles for the four entries, in order: shuffle, playlists, albums, artists
    * @return the four top-level entries in the order the car shows them
    */

@@ -56,8 +56,8 @@ public final class MirrorPlayer extends SimpleBasePlayer {
   }
 
   /**
-   * Describes the player for the media session: idle with no controls when there is
-   * nothing to show, otherwise the current track with an empty placeholder item before
+   * Describes the player for the media session: idle, offering only what is needed to choose
+   * something to play, when there is nothing to show; otherwise the current track with an empty placeholder item before
    * and after it, so next and previous appear exactly when the queue has them.
    */
   @Override
