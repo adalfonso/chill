@@ -78,6 +78,8 @@ public final class ChillMediaService extends MediaLibraryService {
   private QueueStore queueStore;
   private NativePlayback nativePlayback;
   private PlaybackArbiter arbiter;
+  /** Whether the menu was last built for a signed-in user; null until something asks for it. */
+  private volatile Boolean menuSignedIn;
   private LibraryClient library;
   private String lastQuery;
   private List<Node> lastResults = List.of();
@@ -140,11 +142,30 @@ public final class ChillMediaService extends MediaLibraryService {
 
   /**
    * The web page reported its state: ends a remote connection if in a car, and lets the arbiter
-   * know when the page starts playing on the phone itself.
+   * know when the page starts playing on the phone itself. The page also reports in after a sign-in
+   * or sign-out, so the car's menu is checked too.
    */
   private void onHubChanged() {
     carRemoteRule.onPageState();
     arbiter.onWebViewState(hub.state().playingHere());
+    refreshMenuIfLoginChanged();
+  }
+
+  /**
+   * Tells connected apps to reload the top of the browse tree when the user has signed in or out
+   * since it was last built, so the car swaps between the sign-in message and the menu by itself.
+   */
+  private void refreshMenuIfLoginChanged() {
+    Boolean shown = menuSignedIn;
+    boolean hasLogin = auth.hasLogin();
+
+    if (shown == null || shown == hasLogin) {
+      return;
+    }
+
+    menuSignedIn = hasLogin;
+    // MAX_VALUE is media3's "unknown count"; the apps ask for the list again either way
+    session.notifyChildrenChanged(LibraryTree.ROOT, Integer.MAX_VALUE, null);
   }
 
   /**
@@ -169,12 +190,17 @@ public final class ChillMediaService extends MediaLibraryService {
   }
 
   /**
-   * The login is gone: stop the native player and forget the saved queue. A failed refresh reports
-   * this from a background thread, so the work is handed to the main thread, where the player
-   * lives.
+   * The login is gone: stop the native player, forget the saved queue and check the car's menu. A
+   * failed refresh reports this from a background thread, so the work is handed to the main thread,
+   * where the player lives.
    */
   private void onSignedOut() {
-    new Handler(Looper.getMainLooper()).post(() -> nativePlayback.forget());
+    new Handler(Looper.getMainLooper())
+        .post(
+            () -> {
+              nativePlayback.forget();
+              refreshMenuIfLoginChanged();
+            });
   }
 
   /**
@@ -247,7 +273,7 @@ public final class ChillMediaService extends MediaLibraryService {
 
   /**
    * The entries under a place in the tree. The top is built without asking the server, so it checks
-   * for a login itself.
+   * for a login itself, and remembers the answer for {@link #refreshMenuIfLoginChanged}.
    *
    * @param parentId the place in the tree
    * @param page which page, counting from 0
@@ -262,7 +288,10 @@ public final class ChillMediaService extends MediaLibraryService {
 
     return switch (target.kind()) {
       case ROOT -> {
-        if (!auth.hasLogin()) {
+        boolean hasLogin = auth.hasLogin();
+        menuSignedIn = hasLogin;
+
+        if (!hasLogin) {
           throw new SignedOutException();
         }
 
