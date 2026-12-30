@@ -1,6 +1,7 @@
 package com.adalfonso.chill.media;
 
 import android.net.Uri;
+import androidx.media3.common.util.UnstableApi;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -12,17 +13,25 @@ import org.json.JSONException;
  * The doorway between the web page and Java (a Capacitor "plugin", called
  * {@code MediaBridge} in the web code). The page sends its player state in with
  * {@link #publishState}, and car button presses go back out as {@code command}
- * events. It keeps no state itself; that lives in the {@link MediaBridgeHub}.
+ * events. The player state lives in the {@link MediaBridgeHub}, not here; the plugin only
+ * holds the {@link WebPlaybackKeeper}, which must last exactly as long as the page.
  */
+@UnstableApi
 @CapacitorPlugin(name = "MediaBridge")
 public final class MediaBridgePlugin extends Plugin {
 
   private static final String LOGIN_PATH = "/auth/login";
 
-  /** Tells the hub to send car commands to this plugin. */
+  private WebPlaybackKeeper keeper;
+
+  /**
+   * Tells the hub to send car commands to this plugin, and starts keeping the page's playback
+   * alive in the background.
+   */
   @Override
   public void load() {
     MediaBridgeHub.instance().setCommandSink(this::deliverCommand);
+    keeper = new WebPlaybackKeeper(getContext(), MediaBridgeHub.instance());
   }
 
   /** Called from JavaScript: stores the web player's state so the car can show it. */
@@ -65,9 +74,13 @@ public final class MediaBridgePlugin extends Plugin {
     return path != null && (path.equals(LOGIN_PATH) || path.startsWith(LOGIN_PATH + "/"));
   }
 
-  /** Runs when the screen is destroyed; the car stops showing a track nobody plays. */
+  /**
+   * Runs when the screen is destroyed, and the page with it: playback is no longer kept alive, and
+   * the car stops showing a track nobody plays.
+   */
   @Override
   protected void handleOnDestroy() {
+    keeper.release();
     MediaBridgeHub.instance().teardown();
   }
 

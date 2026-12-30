@@ -122,7 +122,7 @@ export const startNativeSync = (): (() => void) => {
   listen("addEventListener");
 
   const timer = setInterval(() => {
-    if (player.is_playing.value && !buffering) {
+    if (readPlayer().playing && !buffering) {
       push();
     }
   }, COARSE_PUSH_MS);
@@ -141,16 +141,28 @@ export const startNativeSync = (): (() => void) => {
  * The one place the player signals are read, so the sync effect subscribes to
  * exactly what the snapshot is built from.
  *
+ * The store's `is_playing` alone is not enough: it stays true when the last
+ * track ends, when the system pauses the audio, and after disconnecting from a
+ * device that was playing. Native keeps the phone awake for as long as this says
+ * playing, so the audible element must really be running. While casting or
+ * remote-controlling, the sound is elsewhere and the store's word is all there is.
+ *
  * @returns the current track, play state, queue length, and remote-control flag
  */
-const readPlayer = () => ({
-  track: player.now_playing.value,
-  playing: player.is_playing.value,
-  queue_length: player.playlist.value.length,
+const readPlayer = () => {
   // A virtual remote play also sets the local player signals, so only the
   // DeviceConnect outgoing connection can say the phone is a remote
-  remote: Boolean(getAppState().outgoing_connection.value),
-});
+  const remote = Boolean(getAppState().outgoing_connection.value);
+  const plays_elsewhere = player.is_casting.value || remote;
+
+  return {
+    track: player.now_playing.value,
+    playing:
+      player.is_playing.value && (plays_elsewhere || !player.audio.paused),
+    queue_length: player.playlist.value.length,
+    remote,
+  };
+};
 
 /**
  * Build the snapshot the car needs from the live player

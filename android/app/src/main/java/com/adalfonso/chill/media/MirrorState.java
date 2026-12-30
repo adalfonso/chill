@@ -63,12 +63,13 @@ public final class MirrorState {
 
   /**
    * Whether the phone itself is playing. While it remote-controls another device, the page reports
-   * that device's playback as its own, which does not count.
+   * that device's playback as its own, which does not count. Neither does a report of playing with
+   * no track.
    *
    * @return true when sound is coming from the web page
    */
   public boolean playingHere() {
-    return isPlaying && !remote;
+    return isPlaying && hasTrack && !remote;
   }
 
   /**

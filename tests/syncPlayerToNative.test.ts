@@ -13,6 +13,7 @@ const { FakeAudio, mock_player, mock_outgoing } = await vi.hoisted(
     /** A stand-in audio element: an event target with a settable clock */
     class FakeAudio extends EventTarget {
       currentTime = 0;
+      paused = false;
     }
 
     return {
@@ -22,6 +23,7 @@ const { FakeAudio, mock_player, mock_outgoing } = await vi.hoisted(
         crossover: new FakeAudio(),
         now_playing: signal<unknown>(null),
         is_playing: signal(false),
+        is_casting: signal(false),
         playlist: signal<Array<unknown>>([]),
       },
       mock_outgoing: signal<string | null>(null),
@@ -69,6 +71,7 @@ beforeEach(() => {
   mock_player.crossover = new FakeAudio();
   mock_player.now_playing.value = null;
   mock_player.is_playing.value = false;
+  mock_player.is_casting.value = false;
   mock_player.playlist.value = [];
   mock_outgoing.value = null;
   global.fetch = vi.fn().mockResolvedValue({ ok: false }) as never;
@@ -133,6 +136,48 @@ describe("startNativeSync", () => {
       true,
       false,
     ]);
+  });
+
+  it("reports paused once the last track ends, though the store still says playing", async () => {
+    // The store keeps is_playing true when auto-advance runs off the queue's end
+    mock_player.now_playing.value = track({ album_art_filename: null });
+    mock_player.is_playing.value = true;
+    stop = startNativeSync();
+    await tick();
+    expect(last_state().is_playing).toBe(true);
+
+    mock_player.audio.paused = true;
+    mock_player.audio.dispatchEvent(new Event("pause"));
+    await tick();
+
+    expect(last_state().is_playing).toBe(false);
+  });
+
+  it("keeps reporting playing while casting, when the phone's own audio is silent", async () => {
+    mock_player.now_playing.value = track({ album_art_filename: null });
+    mock_player.audio.paused = true;
+    mock_player.is_casting.value = true;
+    mock_player.is_playing.value = true;
+    stop = startNativeSync();
+    await tick();
+
+    expect(last_state().is_playing).toBe(true);
+  });
+
+  it("stops reporting playing once a controlled device is disconnected", async () => {
+    // Remote control sets the local is_playing without starting the local audio
+    mock_player.now_playing.value = track({ album_art_filename: null });
+    mock_player.audio.paused = true;
+    mock_player.is_playing.value = true;
+    mock_outgoing.value = "device-1";
+    stop = startNativeSync();
+    await tick();
+    expect(last_state().is_playing).toBe(true);
+
+    mock_outgoing.value = null;
+    await tick();
+
+    expect(last_state().is_playing).toBe(false);
   });
 
   it("collapses several changes in one run into a single push", async () => {
@@ -341,6 +386,21 @@ describe("coarse position timer", () => {
     stop = startNativeSync();
     await tick();
     mock_player.audio.dispatchEvent(new Event("waiting"));
+    await tick();
+    mock_publish.mockClear();
+
+    vi.advanceTimersByTime(60_000);
+    await tick();
+
+    expect(mock_publish).not.toHaveBeenCalled();
+  });
+
+  it("does not push on the timer after the last track has ended", async () => {
+    vi.useFakeTimers();
+    mock_player.now_playing.value = track({ album_art_filename: null });
+    mock_player.is_playing.value = true;
+    stop = startNativeSync();
+    mock_player.audio.paused = true;
     await tick();
     mock_publish.mockClear();
 
