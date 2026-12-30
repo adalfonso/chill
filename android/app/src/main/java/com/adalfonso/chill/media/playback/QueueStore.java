@@ -76,6 +76,13 @@ public final class QueueStore {
     }
   }
 
+  /**
+   * Lays a queue out as the file's JSON.
+   *
+   * @param snapshot the queue
+   * @return the JSON
+   * @throws IOException when it cannot be written as JSON
+   */
   private static JSONObject toJson(QueueSnapshot snapshot) throws IOException {
     try {
       return new JSONObject()
@@ -93,8 +100,10 @@ public final class QueueStore {
   /**
    * Rebuilds a queue and checks it makes sense.
    *
-   * @throws JSONException if the version differs, a field is missing, a track is unreadable, or
-   *     the index points outside the tracks
+   * @param json the file's contents
+   * @return the queue
+   * @throws JSONException if the version differs, a field is missing, a track is unreadable, or the
+   *     index points outside the tracks
    */
   private static QueueSnapshot fromJson(JSONObject json) throws JSONException {
     if (json.getInt("version") != VERSION) {

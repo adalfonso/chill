@@ -43,22 +43,39 @@ public final class LibraryClient {
    * @param page which page, counting from 0
    * @param size how many per page
    * @return that page of playlists
+   * @throws IOException when the server cannot answer
    */
   public List<Node> playlists(int page, int size) throws IOException {
     return fetchTiles("playlist.index", json("options", options(page, size, "[]")), "title", false, LibraryTree::playlistId);
   }
 
-  /** @return that page of albums, by title */
+  /**
+   * @param page which page, counting from 0
+   * @param size how many per page
+   * @return that page of albums, by title
+   * @throws IOException when the server cannot answer
+   */
   public List<Node> albums(int page, int size) throws IOException {
     return fetchTiles("album.getTiles", json("options", options(page, size, "[]")), "name", true, LibraryTree::albumId);
   }
 
-  /** @return that page of artists, by name */
+  /**
+   * @param page which page, counting from 0
+   * @param size how many per page
+   * @return that page of artists, by name
+   * @throws IOException when the server cannot answer
+   */
   public List<Node> artists(int page, int size) throws IOException {
     return fetchTiles("artist.getTiles", json("options", options(page, size, "[]")), "name", true, LibraryTree::artistId);
   }
 
-  /** @return that page of one artist's albums */
+  /**
+   * @param artistId the artist
+   * @param page which page, counting from 0
+   * @param size how many per page
+   * @return that page of one artist's albums
+   * @throws IOException when the server cannot answer
+   */
   public List<Node> artistAlbums(long artistId, int page, int size) throws IOException {
     return fetchTiles(
         "album.getTiles",
@@ -68,30 +85,43 @@ public final class LibraryClient {
         LibraryTree::albumId);
   }
 
-  /** @return an album's tracks in disc and track order, as the server sent them */
+  /**
+   * @param albumId the album
+   * @return an album's tracks in disc and track order, as the server sent them
+   * @throws IOException when the server cannot answer
+   */
   public List<String> albumTracks(long albumId) throws IOException {
     String order = "[{\"disc_number\":\"asc\"},{\"number\":\"asc\"}]";
 
     return fetchTracks("track.get", json("album_id", albumId, "options", options(0, MAX_QUEUE, order)));
   }
 
-  /** @return a playlist's tracks in order, as the server sent them */
+  /**
+   * @param playlistId the playlist
+   * @return a playlist's tracks in order, as the server sent them
+   * @throws IOException when the server cannot answer
+   */
   public List<String> playlistTracks(long playlistId) throws IOException {
     return fetchTracks("playlist.tracks", json("id", playlistId, "options", options(0, MAX_QUEUE, "[]")));
   }
 
-  /** @return random tracks from the whole library, as the server sent them */
+  /**
+   * @param count how many to pick
+   * @return random tracks from the whole library, as the server sent them
+   * @throws IOException when the server cannot answer
+   */
   public List<String> randomTracks(int count) throws IOException {
     return fetchTracks("track.getRandomTracks", json("limit", count, "exclusions", new JSONArray()));
   }
 
   /**
-   * Searches artists, albums and tracks. Tracks are shown as their album, because that is where
-   * the server's search points them; the same album is listed once.
+   * Searches artists, albums and tracks. Tracks are shown as their album, because that is where the
+   * server's search points them; the same album is listed once.
    *
    * @param query what the user typed
    * @param limit most results to ask for per kind
    * @return matching entries, each opening an artist or an album
+   * @throws IOException when the server cannot answer
    */
   public List<Node> search(String query, int limit) throws IOException {
     JSONArray rows =
@@ -124,9 +154,11 @@ public final class LibraryClient {
   }
 
   /**
-   * Works out which list a search result opens from its site path ({@code /artist/1} or
-   * {@code /artist/1/album/2}).
+   * Works out which list a search result opens from its site path ({@code /artist/1} or {@code
+   * /artist/1/album/2}).
    *
+   * @param type what kind of result it is
+   * @param path its site path
    * @return the id of an artist or album, or null when the result has no place to open
    */
   private static String searchId(String type, String path) {
@@ -144,8 +176,13 @@ public final class LibraryClient {
   }
 
   /**
-   * The server's pagination: media3's zero-based page and size become its {@code page} and
-   * {@code limit}, with no extra offset.
+   * The server's pagination: media3's zero-based page and size become its {@code page} and {@code
+   * limit}, with no extra offset.
+   *
+   * @param page media3's page
+   * @param size how many per page
+   * @param sort the sort order as a JSON array
+   * @return the options object
    */
   private static JSONObject options(int page, int size, String sort) {
     try {
@@ -155,7 +192,12 @@ public final class LibraryClient {
     }
   }
 
-  /** Builds a JSON object from alternating keys and values. */
+  /**
+   * Builds a JSON object from alternating keys and values.
+   *
+   * @param pairs keys and values, alternating
+   * @return the object
+   */
   private static JSONObject json(Object... pairs) {
     JSONObject object = new JSONObject();
 
@@ -173,9 +215,13 @@ public final class LibraryClient {
   /**
    * Reads a list of tiles (playlists, albums or artists) into entries.
    *
+   * @param route the tRPC route
+   * @param input its input
    * @param nameField the field holding each row's title
    * @param hasImage whether rows carry an {@code image} cover filename
    * @param idOf builds an entry's id from the row's id
+   * @return one entry per row
+   * @throws IOException when the server cannot answer
    */
   private List<Node> fetchTiles(
       String route, JSONObject input, String nameField, boolean hasImage, LongFunction<String> idOf)
@@ -197,6 +243,14 @@ public final class LibraryClient {
     return nodes;
   }
 
+  /**
+   * Reads a list of tracks, keeping each exactly as sent.
+   *
+   * @param route the tRPC route
+   * @param input its input
+   * @return one JSON string per track
+   * @throws IOException when the server cannot answer
+   */
   private List<String> fetchTracks(String route, JSONObject input) throws IOException {
     JSONArray rows = fetchRows(route, input);
     List<String> tracks = new ArrayList<>();
@@ -215,6 +269,9 @@ public final class LibraryClient {
   /**
    * Calls a route and unwraps tRPC's {@code result.data} envelope.
    *
+   * @param route the tRPC route
+   * @param input its input
+   * @return the rows in the answer
    * @throws IOException when the server errors or answers with something unreadable
    */
   private JSONArray fetchRows(String route, JSONObject input) throws IOException {

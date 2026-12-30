@@ -29,19 +29,33 @@ public final class SessionAuth {
   private boolean refreshing;
   private Outcome lastOutcome = Outcome.TRANSIENT_FAILURE;
 
-  /** Builds an auth helper over a cookie store and a way to send requests. */
+  /**
+   * Builds an auth helper over a cookie store and a way to send requests.
+   *
+   * @param jar where the cookies live
+   * @param transport sends the refresh
+   * @param server where it is sent
+   */
   public SessionAuth(CookieJar jar, Transport transport, ServerConfig server) {
     this.jar = jar;
     this.transport = transport;
     this.server = server;
   }
 
-  /** Calls the listener each time a refresh finds the login is gone. */
+  /**
+   * Calls the listener each time a refresh finds the login is gone.
+   *
+   * @param listener what to run
+   */
   public void addSignedOutListener(Runnable listener) {
     signedOutListeners.add(listener);
   }
 
-  /** The {@code Cookie} header for a request to the server, or null when signed out. */
+  /**
+   * The {@code Cookie} header for a request to the server, or null when signed out.
+   *
+   * @return the header value, or null
+   */
   public String accessCookies() {
     return jar.cookies(server.baseUrl());
   }
@@ -59,8 +73,10 @@ public final class SessionAuth {
   }
 
   /**
-   * Gets a new access token. Blocks, so call it off the main thread. Callers arriving while
-   * a refresh runs wait for it and get its result.
+   * Gets a new access token. Blocks, so call it off the main thread. Callers arriving while a
+   * refresh runs wait for it and get its result.
+   *
+   * @return how the refresh ended
    */
   public Outcome refresh() {
     synchronized (lock) {
@@ -90,7 +106,11 @@ public final class SessionAuth {
     return outcome;
   }
 
-  /** Waits for the refresh in progress and returns how it ended. Call holding the lock. */
+  /**
+   * Waits for the refresh in progress and returns how it ended. Call holding the lock.
+   *
+   * @return the running refresh's result, or a transient failure if interrupted
+   */
   private Outcome awaitRunning() {
     try {
       while (refreshing) {
@@ -106,8 +126,11 @@ public final class SessionAuth {
   }
 
   /**
-   * Sends one refresh. A 401 is retried once if the cookie changed in the meantime: the web
-   * page may have won the same rotation, and its new cookie is already in the jar.
+   * Sends one refresh. A 401 is retried once if the cookie changed in the meantime: the web page
+   * may have won the same rotation, and its new cookie is already in the jar.
+   *
+   * @param mayRetry whether a changed cookie earns one more try
+   * @return how it ended
    */
   private Outcome refreshOnce(boolean mayRetry) {
     String sent = jar.cookies(server.refreshUrl());
@@ -140,7 +163,12 @@ public final class SessionAuth {
     return Outcome.REFRESHED;
   }
 
-  /** The refresh request's headers: the required marker plus the cookies read from the jar. */
+  /**
+   * The refresh request's headers: the required marker plus the cookies read from the jar.
+   *
+   * @param cookies the cookie header value
+   * @return the headers
+   */
   private static Map<String, String> headersWith(String cookies) {
     return Map.of("X-Requested-With", "fetch", "Cookie", cookies);
   }

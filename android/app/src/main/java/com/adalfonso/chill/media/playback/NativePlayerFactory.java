@@ -16,6 +16,7 @@ import java.util.Map;
 @UnstableApi
 public final class NativePlayerFactory {
 
+  /** Holds only static methods, so it is never created. */
   private NativePlayerFactory() {}
 
   /**

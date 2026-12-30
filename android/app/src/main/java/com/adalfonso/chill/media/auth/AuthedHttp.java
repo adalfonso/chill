@@ -13,7 +13,13 @@ public final class AuthedHttp {
   private final Transport transport;
   private final ServerConfig server;
 
-  /** Builds a client that signs requests with the cookies {@code auth} reads. */
+  /**
+   * Builds a client that signs requests with the cookies {@code auth} reads.
+   *
+   * @param auth reads and refreshes the login
+   * @param transport sends the requests
+   * @param server where they are sent
+   */
   public AuthedHttp(SessionAuth auth, Transport transport, ServerConfig server) {
     this.auth = auth;
     this.transport = transport;
@@ -21,10 +27,12 @@ public final class AuthedHttp {
   }
 
   /**
-   * Gets a path on the server. Blocks, so call it off the main thread. The access cookie
-   * expires out of the jar after its lifetime, so a missing one is refreshed like a rejected
-   * one. A second 401 after a successful refresh is returned as is.
+   * Gets a path on the server. Blocks, so call it off the main thread. The access cookie expires
+   * out of the jar after its lifetime, so a missing one is refreshed like a rejected one. A second
+   * 401 after a successful refresh is returned as is.
    *
+   * @param path the path on the server, query included
+   * @return the server's answer
    * @throws IOException when the server cannot be reached
    * @throws SignedOutException when there is no login to use or refresh
    */
@@ -52,7 +60,14 @@ public final class AuthedHttp {
     return send(path);
   }
 
-  /** One signed request; no access cookie means signed out. */
+  /**
+   * One signed request; no access cookie means signed out.
+   *
+   * @param path the path on the server
+   * @return the server's answer
+   * @throws IOException when the server cannot be reached
+   * @throws SignedOutException when there is no access cookie
+   */
   private Reply send(String path) throws IOException {
     String cookies = auth.accessCookies();
 

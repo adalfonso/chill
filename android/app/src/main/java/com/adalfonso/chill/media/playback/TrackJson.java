@@ -16,6 +16,7 @@ public final class TrackJson {
   public record Track(
       long id, String title, String artist, String album, long durationMs, String artFilename) {}
 
+  /** Holds only static methods, so it is never created. */
   private TrackJson() {}
 
   /**

@@ -39,6 +39,7 @@ public final class LibraryTree {
    */
   public record Target(Kind kind, long listId, long trackId) {}
 
+  /** Holds only static methods, so it is never created. */
   private LibraryTree() {}
 
   /**
@@ -54,17 +55,26 @@ public final class LibraryTree {
         new Node(ARTISTS, labels.get(3), "", null, true, false));
   }
 
-  /** @return the id of a playlist, which lists its tracks */
+  /**
+   * @param id the server's id
+   * @return the id of a playlist, which lists its tracks
+   */
   public static String playlistId(long id) {
     return "playlist:" + id;
   }
 
-  /** @return the id of an album, which lists its tracks */
+  /**
+   * @param id the server's id
+   * @return the id of an album, which lists its tracks
+   */
   public static String albumId(long id) {
     return "album:" + id;
   }
 
-  /** @return the id of an artist, which lists its albums */
+  /**
+   * @param id the server's id
+   * @return the id of an artist, which lists its albums
+   */
   public static String artistId(long id) {
     return "artist:" + id;
   }
@@ -126,6 +136,12 @@ public final class LibraryTree {
     }
   }
 
+  /**
+   * Reads an id naming a list, or a track within one.
+   *
+   * @param mediaId the id
+   * @return what it points at, or unknown
+   */
   private static Target parseList(String mediaId) {
     String[] parts = mediaId.split("/");
 
@@ -159,10 +175,21 @@ public final class LibraryTree {
     }
   }
 
+  /**
+   * The answer for an id that is not ours.
+   *
+   * @return a target of kind UNKNOWN
+   */
   private static Target unknown() {
     return new Target(Kind.UNKNOWN, -1, -1);
   }
 
+  /**
+   * Reads one track, tolerating a bad one.
+   *
+   * @param json the track as sent
+   * @return the track, or null when unreadable
+   */
   private static TrackJson.Track readTrack(String json) {
     try {
       return TrackJson.parse(json);

@@ -16,7 +16,15 @@ public final class HttpTransport implements Transport {
 
   private static final int TIMEOUT_MS = 10_000;
 
-  /** Sends the request and reads the whole answer. */
+  /**
+   * Sends the request and reads the whole answer.
+   *
+   * @param method the HTTP method
+   * @param url the full address
+   * @param headers the request headers
+   * @return the server's answer
+   * @throws IOException when the server cannot be reached
+   */
   @Override
   public Reply send(String method, String url, Map<String, String> headers) throws IOException {
     HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
@@ -37,7 +45,13 @@ public final class HttpTransport implements Transport {
     }
   }
 
-  /** Reads a stream to bytes; a missing stream is an empty body. */
+  /**
+   * Reads a stream to bytes; a missing stream is an empty body.
+   *
+   * @param stream the response body, or null
+   * @return its bytes
+   * @throws IOException when reading fails
+   */
   private static byte[] read(InputStream stream) throws IOException {
     if (stream == null) {
       return new byte[0];

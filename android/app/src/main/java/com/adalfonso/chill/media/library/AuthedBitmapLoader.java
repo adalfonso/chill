@@ -36,21 +36,46 @@ public final class AuthedBitmapLoader implements BitmapLoader {
     this.server = server;
   }
 
+  /**
+   * Whether this loader handles a type.
+   *
+   * @param mimeType the type asked about
+   * @return true for images
+   */
   @Override
   public boolean supportsMimeType(String mimeType) {
     return mimeType.startsWith("image/");
   }
 
+  /**
+   * Decodes artwork that arrived as bytes, off the caller's thread.
+   *
+   * @param data the encoded image
+   * @return the picture, or a failure when unreadable
+   */
   @Override
   public ListenableFuture<Bitmap> decodeBitmap(byte[] data) {
     return executor.submit(() -> decode(data));
   }
 
+  /**
+   * Fetches and decodes a cover, off the caller's thread.
+   *
+   * @param uri the cover's address
+   * @return the picture, or a failure
+   */
   @Override
   public ListenableFuture<Bitmap> loadBitmap(Uri uri) {
     return executor.submit(() -> fetch(uri.toString()));
   }
 
+  /**
+   * Downloads a cover with the login, only from Chill's own server.
+   *
+   * @param url the cover's full address
+   * @return the picture
+   * @throws IOException when the address is not Chill's, or the cover cannot be read
+   */
   private Bitmap fetch(String url) throws IOException {
     String base = server.baseUrl();
 
@@ -67,6 +92,13 @@ public final class AuthedBitmapLoader implements BitmapLoader {
     return decode(reply.body());
   }
 
+  /**
+   * Turns image bytes into a picture.
+   *
+   * @param data the encoded image
+   * @return the picture
+   * @throws IOException when the bytes are not an image
+   */
   private static Bitmap decode(byte[] data) throws IOException {
     Bitmap bitmap = BitmapFactory.decodeByteArray(data, 0, data.length);
 

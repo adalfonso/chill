@@ -132,6 +132,13 @@ public final class NativePlayback {
     return items;
   }
 
+  /**
+   * Builds the playable item for one track.
+   *
+   * @param json the track as sent
+   * @return the item
+   * @throws JSONException when the track cannot be read
+   */
   private MediaItem item(String json) throws JSONException {
     TrackJson.Track track = TrackJson.parse(json);
     Bundle extras = new Bundle();
@@ -212,6 +219,7 @@ public final class NativePlayback {
    * Whether a stream was refused because the login expired.
    *
    * @param error what the player reported
+   * @return true when the server answered 401
    */
   private static boolean isUnauthorized(PlaybackException error) {
     for (Throwable cause = error; cause != null; cause = cause.getCause()) {
@@ -259,6 +267,11 @@ public final class NativePlayback {
   /** Reacts to what the player does. */
   private final class Watcher implements Player.Listener {
 
+    /**
+     * Saves on pause; while playing, saves periodically.
+     *
+     * @param isPlaying whether audio is now playing
+     */
     @Override
     public void onIsPlayingChanged(boolean isPlaying) {
       main.removeCallbacks(periodicSave);
@@ -272,12 +285,23 @@ public final class NativePlayback {
       }
     }
 
+    /**
+     * Saves at each new track and allows it a login retry.
+     *
+     * @param mediaItem the new item, or null
+     * @param reason why it changed
+     */
     @Override
     public void onMediaItemTransition(MediaItem mediaItem, int reason) {
       retriedItem = null;
       save();
     }
 
+    /**
+     * Tries to recover when a stream is refused.
+     *
+     * @param error what went wrong
+     */
     @Override
     public void onPlayerError(PlaybackException error) {
       if (isUnauthorized(error)) {

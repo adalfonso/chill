@@ -10,13 +10,23 @@ import android.webkit.CookieManager;
  */
 public final class WebViewCookieJar implements CookieJar {
 
-  /** Reads a URL's cookies, HttpOnly ones included. */
+  /**
+   * Reads a URL's cookies, HttpOnly ones included.
+   *
+   * @param url the address the cookies are for
+   * @return the header value, or null
+   */
   @Override
   public String cookies(String url) {
     return CookieManager.getInstance().getCookie(url);
   }
 
-  /** Saves the cookie and writes the store to disk so a restart keeps it. */
+  /**
+   * Saves the cookie and writes the store to disk so a restart keeps it.
+   *
+   * @param url the address that sent it
+   * @param setCookie the whole header
+   */
   @Override
   public void store(String url, String setCookie) {
     CookieManager manager = CookieManager.getInstance();

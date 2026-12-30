@@ -104,7 +104,12 @@ public final class ChillMediaService extends MediaLibraryService {
     hub.addSignOutListener(signOutListener);
   }
 
-  /** Hands Android the session when an app such as Android Auto connects. */
+  /**
+   * Hands Android the session when an app such as Android Auto connects.
+   *
+   * @param controllerInfo who is connecting
+   * @return the one media session
+   */
   @Nullable
   @Override
   public MediaLibrarySession onGetSession(MediaSession.ControllerInfo controllerInfo) {
@@ -138,11 +143,22 @@ public final class ChillMediaService extends MediaLibraryService {
     new Handler(Looper.getMainLooper()).post(() -> nativePlayback.forget());
   }
 
-  /** The top of the browse tree. */
+  /**
+   * The top of the browse tree.
+   *
+   * @return the root folder
+   */
   private MediaItem rootItem() {
     return browsableItem(LibraryTree.ROOT, getString(R.string.app_name));
   }
 
+  /**
+   * A folder in the browse tree.
+   *
+   * @param id its media id
+   * @param title what the car shows
+   * @return a browsable, unplayable item
+   */
   private static MediaItem browsableItem(String id, String title) {
     return new MediaItem.Builder()
         .setMediaId(id)
@@ -155,7 +171,11 @@ public final class ChillMediaService extends MediaLibraryService {
         .build();
   }
 
-  /** The one entry shown when nobody is signed in. */
+  /**
+   * The one entry shown when nobody is signed in.
+   *
+   * @return an item that can be neither opened nor played
+   */
   private MediaItem signInItem() {
     return new MediaItem.Builder()
         .setMediaId("chill-sign-in")
@@ -168,7 +188,12 @@ public final class ChillMediaService extends MediaLibraryService {
         .build();
   }
 
-  /** Turns a browse entry into the item the car shows, with its cover when it has one. */
+  /**
+   * Turns a browse entry into the item the car shows, with its cover when it has one.
+   *
+   * @param node the browse entry
+   * @return the media item for it
+   */
   private MediaItem toItem(Node node) {
     MediaMetadata.Builder metadata =
         new MediaMetadata.Builder()
@@ -190,6 +215,10 @@ public final class ChillMediaService extends MediaLibraryService {
    * The entries under a place in the tree. The top is built without asking the server, so it checks
    * for a login itself.
    *
+   * @param parentId the place in the tree
+   * @param page which page, counting from 0
+   * @param pageSize how many were asked for, capped at {@link #MAX_PAGE}
+   * @return that place's entries, empty when it has none
    * @throws IOException when the server cannot answer
    * @throws SignedOutException when nobody is signed in
    */
@@ -221,9 +250,11 @@ public final class ChillMediaService extends MediaLibraryService {
   }
 
   /**
-   * Search results, remembering the last query so the car's "how many" and "show me" requests
-   * for it cost one server call.
+   * Search results, remembering the last query so the car's "how many" and "show me" requests for
+   * it cost one server call.
    *
+   * @param query what was searched for
+   * @return the matches
    * @throws IOException when the server cannot answer
    */
   private synchronized List<Node> searchResults(String query) throws IOException {
@@ -238,6 +269,8 @@ public final class ChillMediaService extends MediaLibraryService {
   /**
    * What to play for a chosen entry: the queue it belongs to and where in it to start.
    *
+   * @param mediaId the chosen entry
+   * @return the queue and where to start in it
    * @throws IOException when the server cannot answer
    */
   private MediaSession.MediaItemsWithStartPosition queueFor(String mediaId) throws IOException {
@@ -263,16 +296,27 @@ public final class ChillMediaService extends MediaLibraryService {
   /** Points the media session at the mirror or the native player, and pauses whichever loses. */
   private final class Handoff implements PlaybackArbiter.Handoff {
 
+    /**
+     * Points the media session at one side's player.
+     *
+     * @param side which side now has the session
+     */
     @Override
     public void use(PlaybackArbiter.Side side) {
       session.setPlayer(side == PlaybackArbiter.Side.NATIVE ? nativePlayback.player() : player);
     }
 
+    /**
+     * Asks the web page to pause.
+     */
     @Override
     public void pauseWebView() {
       hub.sendCommand(MirrorCommand.of(MirrorCommand.Action.PAUSE));
     }
 
+    /**
+     * Pauses the native player.
+     */
     @Override
     public void pauseNative() {
       nativePlayback.player().pause();
@@ -282,7 +326,13 @@ public final class ChillMediaService extends MediaLibraryService {
   /** Answers Android Auto's requests to connect and to browse. */
   private final class LibraryCallback implements MediaLibrarySession.Callback {
 
-    /** Lets an app connect only if the {@link CallerAllowlist} allows it. */
+    /**
+     * Lets an app connect only if the {@link CallerAllowlist} allows it.
+     *
+     * @param mediaSession the session asked
+     * @param controller the app connecting
+     * @return acceptance, or rejection when it is not allowed
+     */
     @Override
     public MediaSession.ConnectionResult onConnect(
         MediaSession mediaSession, MediaSession.ControllerInfo controller) {
@@ -295,9 +345,15 @@ public final class ChillMediaService extends MediaLibraryService {
 
     /**
      * Android asks what to play when the car taps Chill with nothing loaded, even if the app was
-     * killed. The answer is the last saved queue; the native player takes the session first, but only
-     * when it is to be played, since Android also asks just to describe what was last playing. With
-     * no login, which covers a sign-out while this service was not running, the queue is forgotten.
+     * killed. The answer is the last saved queue; the native player takes the session first, but
+     * only when it is to be played, since Android also asks just to describe what was last playing.
+     * With no login, which covers a sign-out while this service was not running, the queue is
+     * forgotten.
+     *
+     * @param mediaSession the session asked
+     * @param controller the app asking
+     * @param isForPlayback false when only a description is wanted
+     * @return the saved queue, or a failure when there is none or nobody is signed in
      */
     @Override
     public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onPlaybackResumption(
@@ -324,7 +380,14 @@ public final class ChillMediaService extends MediaLibraryService {
                       new UnsupportedOperationException("no saved queue")));
     }
 
-    /** Returns the top of the browse tree. */
+    /**
+     * Returns the top of the browse tree.
+     *
+     * @param mediaSession the session asked
+     * @param browser the app browsing
+     * @param params the browser's hints, unused
+     * @return the root folder, marked as searchable
+     */
     @Override
     public ListenableFuture<LibraryResult<MediaItem>> onGetLibraryRoot(
         MediaLibrarySession mediaSession,
@@ -339,8 +402,16 @@ public final class ChillMediaService extends MediaLibraryService {
     }
 
     /**
-     * Returns one page of a list. A signed-out user sees only the sign-in message; a failed
-     * request is an error result, never a crash.
+     * Returns one page of a list. A signed-out user sees only the sign-in message; a failed request
+     * is an error result, never a crash.
+     *
+     * @param mediaSession the session asked
+     * @param browser the app browsing
+     * @param parentId the folder opened
+     * @param page which page, counting from 0
+     * @param pageSize how many were asked for
+     * @param params the browser's hints, passed back
+     * @return the entries, the sign-in message or an error result
      */
     @Override
     public ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> onGetChildren(
@@ -368,7 +439,15 @@ public final class ChillMediaService extends MediaLibraryService {
           });
     }
 
-    /** The car searched: look it up, then say how many results there are. */
+    /**
+     * The car searched: look it up, then say how many results there are.
+     *
+     * @param mediaSession the session asked
+     * @param browser the app browsing
+     * @param query what was searched for
+     * @param params the browser's hints, passed back
+     * @return an immediate acknowledgement; the count is sent later
+     */
     @Override
     public ListenableFuture<LibraryResult<Void>> onSearch(
         MediaLibrarySession mediaSession,
@@ -388,7 +467,17 @@ public final class ChillMediaService extends MediaLibraryService {
       return Futures.immediateFuture(LibraryResult.ofVoid());
     }
 
-    /** Returns one page of the results for a search. */
+    /**
+     * Returns one page of the results for a search.
+     *
+     * @param mediaSession the session asked
+     * @param browser the app browsing
+     * @param query what was searched for
+     * @param page which page, counting from 0
+     * @param pageSize how many were asked for
+     * @param params the browser's hints, passed back
+     * @return that page of matches, the sign-in message or an error result
+     */
     @Override
     public ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> onGetSearchResult(
         MediaLibrarySession mediaSession,
@@ -418,7 +507,14 @@ public final class ChillMediaService extends MediaLibraryService {
           });
     }
 
-    /** Returns one entry by id; only the top is described, since the car browses from there. */
+    /**
+     * Returns one entry by id; only the top is described, since the car browses from there.
+     *
+     * @param mediaSession the session asked
+     * @param browser the app browsing
+     * @param mediaId the id asked about
+     * @return the root, or a bare item with that id
+     */
     @Override
     public ListenableFuture<LibraryResult<MediaItem>> onGetItem(
         MediaLibrarySession mediaSession, MediaSession.ControllerInfo browser, String mediaId) {
@@ -431,10 +527,17 @@ public final class ChillMediaService extends MediaLibraryService {
     }
 
     /**
-     * The car chose something to play. It is turned into its queue (the album or playlist it is
-     * in, or random tracks), the native player takes the session, and playback starts at the
-     * chosen track. Anything that is not from our tree is left to media3's default. When the queue
-     * cannot be fetched, the car is told why.
+     * The car chose something to play. It is turned into its queue (the album or playlist it is in,
+     * or random tracks), the native player takes the session, and playback starts at the chosen
+     * track. Anything that is not from our tree is left to media3's default. When the queue cannot
+     * be fetched, the car is told why.
+     *
+     * @param mediaSession the session asked
+     * @param controller the app choosing
+     * @param mediaItems what was chosen
+     * @param startIndex where the caller wants to start
+     * @param startPositionMs the position to start at
+     * @return the queue to play; fails when it cannot be fetched
      */
     @Override
     public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onSetMediaItems(

@@ -16,7 +16,11 @@ public final class PlaybackArbiter {
 
   /** What the arbiter drives. */
   public interface Handoff {
-    /** Points the media session at the given side. */
+    /**
+     * Points the media session at the given side.
+     *
+     * @param side the side to show
+     */
     void use(Side side);
 
     /** Tells the web page to pause. */
