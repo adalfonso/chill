@@ -38,7 +38,6 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.MoreExecutors;
-import java.io.File;
 import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.Executors;
@@ -95,8 +94,7 @@ public final class ChillMediaService extends MediaLibraryService {
     auth = new SessionAuth(new WebViewCookieJar(), transport, server);
     AuthedHttp http = new AuthedHttp(auth, transport, server);
     library = new LibraryClient(http);
-    // The no-backup folder keeps the queue out of Android's cloud backups
-    queueStore = new QueueStore(new File(getNoBackupFilesDir(), "queue.json").toPath());
+    queueStore = QueueStore.forApp(this);
     auth.addSignedOutListener(this::onSignedOut);
 
     ExoPlayer exo = NativePlayerFactory.create(this, auth, server);
@@ -423,8 +421,8 @@ public final class ChillMediaService extends MediaLibraryService {
      * Android asks what to play when the car taps Chill with nothing loaded, even if the app was
      * killed. The answer is the last saved queue; the native player takes the session first, but
      * only when it is to be played, since Android also asks just to describe what was last playing.
-     * With no login, which covers a sign-out while this service was not running, the queue is
-     * forgotten.
+     * With no login the queue is forgotten. {@link SavedQueueCleanup} normally did that already for
+     * a sign-out while this service was not running; this covers one it did not get to see.
      *
      * @param mediaSession the session asked
      * @param controller the app asking

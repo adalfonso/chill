@@ -149,6 +149,15 @@ public final class MediaBridgeHub {
     signOutListeners.remove(listener);
   }
 
+  /**
+   * Whether anyone is told about sign-outs, which is so while the media service runs.
+   *
+   * @return true when at least one sign-out listener is registered
+   */
+  public boolean hasSignOutListener() {
+    return !signOutListeners.isEmpty();
+  }
+
   /** Tells every listener, on the main thread, that the state changed. */
   private void notifyListeners() {
     listenerExecutor.execute(() -> listeners.forEach(StateListener::onStateChanged));

@@ -1,5 +1,7 @@
 package com.adalfonso.chill.media.playback;
 
+import android.content.Context;
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -31,6 +33,17 @@ public final class QueueStore {
   public QueueStore(Path file) {
     this.file = file;
     this.temp = file.resolveSibling(file.getFileName() + ".tmp");
+  }
+
+  /**
+   * The store the whole app shares. Its file is in the no-backup folder, which keeps the queue out
+   * of Android's cloud backups.
+   *
+   * @param context used to find the app's folder
+   * @return the app's one queue file
+   */
+  public static QueueStore forApp(Context context) {
+    return new QueueStore(new File(context.getNoBackupFilesDir(), "queue.json").toPath());
   }
 
   /**
