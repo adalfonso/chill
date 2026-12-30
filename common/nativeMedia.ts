@@ -31,10 +31,16 @@ export type NativeMediaState = {
   remote: boolean;
 };
 
-/** The actions the car can ask the phone's player to perform */
-export type NativeMediaAction = "play" | "pause" | "next" | "previous" | "seek";
+/**
+ * The actions the native side can ask the phone's player to perform
+ *
+ * All are car buttons except `disconnect_remote`, which the app sends by itself to stop
+ * the phone remote-controlling another device while it is connected to a car.
+ */
+export type NativeMediaAction =
+  "play" | "pause" | "next" | "previous" | "seek" | "disconnect_remote";
 
-/** A command from the car, relayed through the native media service */
+/** A command from the car or the native media service */
 export type NativeMediaCommand = {
   action: NativeMediaAction;
   /** Target position in seconds; present only for `seek` */
