@@ -88,7 +88,7 @@ final class WebPlaybackKeeper {
    * and media3 itself decides when a paused service stops being a foreground one.
    */
   private void onStateChanged() {
-    if (!isPlayingHere(hub.state())) {
+    if (!hub.state().playingHere()) {
       wakeLock.release();
 
       return;
@@ -99,17 +99,6 @@ final class WebPlaybackKeeper {
     if (connection == null) {
       connect();
     }
-  }
-
-  /**
-   * Whether the page itself is playing. Playback on another device, which the phone only controls,
-   * does not count.
-   *
-   * @param state the page's latest report
-   * @return true when this phone is the one playing
-   */
-  private static boolean isPlayingHere(MirrorState state) {
-    return state.isPlaying && state.hasTrack && !state.remote;
   }
 
   /**

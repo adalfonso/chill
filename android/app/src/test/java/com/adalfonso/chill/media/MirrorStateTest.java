@@ -37,6 +37,11 @@ public class MirrorStateTest {
   }
 
   @Test
+  public void playing_with_no_track_is_not_playing_here() {
+    assertFalse(new MirrorState.Builder().playback(true, false, 0).build().playingHere());
+  }
+
+  @Test
   public void position_advances_from_the_push_while_playing() {
     MirrorState s = playingTrack().build().withReceivedAt(1_000);
 
