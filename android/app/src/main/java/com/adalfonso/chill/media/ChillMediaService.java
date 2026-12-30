@@ -1,6 +1,5 @@
 package com.adalfonso.chill.media;
 
-import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -25,6 +24,7 @@ import com.adalfonso.chill.media.auth.SessionAuth;
 import com.adalfonso.chill.media.auth.SignedOutException;
 import com.adalfonso.chill.media.auth.WebViewCookieJar;
 import com.adalfonso.chill.media.library.AuthedBitmapLoader;
+import com.adalfonso.chill.media.library.CoverProvider;
 import com.adalfonso.chill.media.library.LibraryClient;
 import com.adalfonso.chill.media.library.LibraryTree;
 import com.adalfonso.chill.media.library.Node;
@@ -263,9 +263,7 @@ public final class ChillMediaService extends MediaLibraryService {
             .setArtist(node.subtitle().isEmpty() ? null : node.subtitle());
 
     if (node.artFilename() != null) {
-      metadata.setArtworkUri(
-          Uri.parse(
-              server.url("/api/v1/media/cover/" + Uri.encode(node.artFilename()) + "?size=256")));
+      metadata.setArtworkUri(CoverProvider.uriFor(this, node.artFilename()));
     }
 
     return new MediaItem.Builder().setMediaId(node.id()).setMediaMetadata(metadata.build()).build();

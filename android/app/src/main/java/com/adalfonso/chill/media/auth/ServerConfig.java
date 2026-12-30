@@ -2,6 +2,8 @@ package com.adalfonso.chill.media.auth;
 
 import android.content.Context;
 import com.getcapacitor.CapConfig;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 
 /** Where the Chill server is: the same address the WebView loads. */
 public final class ServerConfig {
@@ -48,6 +50,17 @@ public final class ServerConfig {
    */
   public String url(String path) {
     return baseUrl + path;
+  }
+
+  /**
+   * Where a cover is, at the size the car shows.
+   *
+   * @param filename the cover's filename, such as 12.jpeg
+   * @return the full address
+   */
+  public String coverUrl(String filename) {
+    return url(
+        "/api/v1/media/cover/" + URLEncoder.encode(filename, StandardCharsets.UTF_8) + "?size=256");
   }
 
   /**

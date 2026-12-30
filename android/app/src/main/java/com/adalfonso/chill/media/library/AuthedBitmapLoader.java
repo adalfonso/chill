@@ -15,9 +15,10 @@ import java.io.IOException;
 import java.util.concurrent.Executors;
 
 /**
- * Loads cover art for the car with the user's login. Android Auto's own fetch carries no cookie,
- * and the server refuses covers without one. Only addresses on Chill's own server are fetched, so
- * the login is never sent anywhere else.
+ * Loads the playing track's cover for the car with the user's login. Android Auto's own fetch
+ * carries no cookie, and the server can refuse covers without one. Only addresses on Chill's own
+ * server are fetched, so the login is never sent anywhere else. Covers in lists come from {@link
+ * CoverProvider} instead.
  */
 @UnstableApi
 public final class AuthedBitmapLoader implements BitmapLoader {

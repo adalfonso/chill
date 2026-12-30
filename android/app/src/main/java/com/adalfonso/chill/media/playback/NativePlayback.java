@@ -154,8 +154,7 @@ public final class NativePlayback {
             .setExtras(extras);
 
     if (track.artFilename() != null) {
-      metadata.setArtworkUri(
-          Uri.parse(server.url("/api/v1/media/cover/" + Uri.encode(track.artFilename()) + "?size=256")));
+      metadata.setArtworkUri(Uri.parse(server.coverUrl(track.artFilename())));
     }
 
     return new MediaItem.Builder()
