@@ -102,6 +102,22 @@ public final class LibraryTree {
   }
 
   /**
+   * Cuts a whole list down to the page an app asked for. media3 throws, and so stops the app, when
+   * it is handed more entries than were asked for.
+   *
+   * @param all the whole list
+   * @param page which page, counting from 0
+   * @param size how many per page; anything below 1 counts as 1
+   * @param <T> what the list holds
+   * @return that page's entries, empty when it is past the end
+   */
+  public static <T> List<T> page(List<T> all, int page, int size) {
+    long perPage = Math.max(size, 1);
+
+    return all.stream().skip(page * perPage).limit(perPage).toList();
+  }
+
+  /**
    * Where in a queue playback starts when a track was chosen.
    *
    * @param mediaIds the queue's track ids, in order

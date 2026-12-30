@@ -129,6 +129,24 @@ public class ChillMediaServiceTest {
   }
 
   @Test
+  public void the_browse_root_can_be_read_in_pages() throws Exception {
+    setCookie("test_refresh_token=1; Path=/auth/refresh; Secure");
+    connect();
+
+    // More entries than asked for would make media3 throw and take the app down
+    assertEquals(3, rootPage(0, 3).size());
+    assertEquals(1, rootPage(1, 3).size());
+    assertEquals(0, rootPage(2, 3).size());
+  }
+
+  /** Reads one page of the top of the browse tree. */
+  private ImmutableList<MediaItem> rootPage(int page, int size) throws Exception {
+    return onMain(() -> browser.getChildren(LibraryTree.ROOT, page, size, null))
+        .get(10, TimeUnit.SECONDS)
+        .value;
+  }
+
+  @Test
   public void a_signed_out_car_sees_only_the_sign_in_message() throws Exception {
     // Skipped rather than signing a real user out
     assumeFalse(

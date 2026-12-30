@@ -277,7 +277,9 @@ public final class ChillMediaService extends MediaLibraryService {
    *
    * @param parentId the place in the tree
    * @param page which page, counting from 0
-   * @param pageSize how many were asked for, capped at {@link #MAX_PAGE}
+   * @param pageSize how many were asked for. Lists the server pages are capped at
+   *     {@link #MAX_PAGE}; an album's or playlist's tracks are not, so an app that asks for
+   *     everything gets them all
    * @return that place's entries, empty when it has none
    * @throws IOException when the server cannot answer
    * @throws SignedOutException when nobody is signed in
@@ -295,19 +297,29 @@ public final class ChillMediaService extends MediaLibraryService {
           throw new SignedOutException();
         }
 
-        yield LibraryTree.rootChildren(
+        List<String> labels =
             List.of(
                 getString(R.string.car_shuffle_all),
                 getString(R.string.car_playlists),
                 getString(R.string.car_albums),
-                getString(R.string.car_artists)));
+                getString(R.string.car_artists));
+
+        yield LibraryTree.page(LibraryTree.rootChildren(labels), page, pageSize);
       }
       case PLAYLIST_LIST -> library.playlists(page, size);
       case ALBUM_LIST -> library.albums(page, size);
       case ARTIST_LIST -> library.artists(page, size);
       case ARTIST -> library.artistAlbums(target.listId(), page, size);
-      case ALBUM -> LibraryTree.trackNodes(parentId, library.albumTracks(target.listId()));
-      case PLAYLIST -> LibraryTree.trackNodes(parentId, library.playlistTracks(target.listId()));
+      case ALBUM ->
+          LibraryTree.page(
+              LibraryTree.trackNodes(parentId, library.albumTracks(target.listId())),
+              page,
+              pageSize);
+      case PLAYLIST ->
+          LibraryTree.page(
+              LibraryTree.trackNodes(parentId, library.playlistTracks(target.listId())),
+              page,
+              pageSize);
       default -> List.of();
     };
   }
@@ -555,12 +567,10 @@ public final class ChillMediaService extends MediaLibraryService {
       return network.submit(
           () -> {
             try {
-              List<Node> results = searchResults(query);
-              int size = Math.min(Math.max(pageSize, 1), MAX_PAGE);
-              int from = Math.min(page * size, results.size());
+              int size = Math.min(pageSize, MAX_PAGE);
 
               return LibraryResult.ofItemList(
-                  results.subList(from, Math.min(from + size, results.size())).stream()
+                  LibraryTree.page(searchResults(query), page, size).stream()
                       .map(ChillMediaService.this::toItem)
                       .collect(ImmutableList.toImmutableList()),
                   params);

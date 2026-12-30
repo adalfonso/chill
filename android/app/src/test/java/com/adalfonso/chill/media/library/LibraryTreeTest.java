@@ -3,6 +3,7 @@ package com.adalfonso.chill.media.library;
 import static org.junit.Assert.assertEquals;
 
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.Collectors;
 import org.junit.Test;
 
@@ -68,5 +69,22 @@ public class LibraryTreeTest {
   @Test
   public void a_track_listed_twice_starts_at_its_first_copy() {
     assertEquals(1, LibraryTree.startIndex(List.of("4", "8", "15", "8"), 8));
+  }
+
+  @Test
+  public void a_list_is_split_into_pages_with_no_repeats_or_gaps() {
+    List<Integer> twelve = IntStream.range(0, 12).boxed().toList();
+
+    assertEquals(twelve.subList(0, 10), LibraryTree.page(twelve, 0, 10));
+    assertEquals(List.of(10, 11), LibraryTree.page(twelve, 1, 10));
+    assertEquals(List.of(), LibraryTree.page(twelve, 2, 10));
+  }
+
+  @Test
+  public void asking_for_everything_returns_the_whole_list() {
+    List<Integer> all = IntStream.range(0, 500).boxed().toList();
+
+    assertEquals(all, LibraryTree.page(all, 0, Integer.MAX_VALUE));
+    assertEquals(List.of(), LibraryTree.page(all, Integer.MAX_VALUE, Integer.MAX_VALUE));
   }
 }
