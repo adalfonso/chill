@@ -635,9 +635,20 @@ public final class ChillMediaService extends MediaLibraryService {
       Futures.addCallback(
           fetched,
           new FutureCallback<Object>() {
+            /**
+             * Does nothing: media3 plays a fetched queue itself.
+             *
+             * @param queue what was fetched, unused
+             */
             @Override
             public void onSuccess(Object queue) {}
 
+            /**
+             * Tells the car why nothing plays: nobody is signed in, or the queue could not be
+             * fetched.
+             *
+             * @param cause what went wrong
+             */
             @Override
             public void onFailure(Throwable cause) {
               session.sendError(

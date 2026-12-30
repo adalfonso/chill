@@ -38,6 +38,8 @@ public final class AuthedBitmapLoader implements BitmapLoader {
       MoreExecutors.listeningDecorator(threadsThatEnd());
 
   /**
+   * Builds a loader for the covers of one server.
+   *
    * @param http signs each request with the user's login
    * @param server tells which addresses belong to Chill
    */

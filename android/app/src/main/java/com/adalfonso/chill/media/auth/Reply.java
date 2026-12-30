@@ -10,6 +10,8 @@ import java.util.List;
 public record Reply(int status, byte[] body, List<String> setCookies) {
 
   /**
+   * Builds a reply from text, for answers that are not raw bytes.
+   *
    * @param status the HTTP status
    * @param text the body as text
    * @param setCookies the {@code Set-Cookie} headers
@@ -19,7 +21,11 @@ public record Reply(int status, byte[] body, List<String> setCookies) {
     return new Reply(status, text.getBytes(StandardCharsets.UTF_8), setCookies);
   }
 
-  /** @return the body read as UTF-8 text */
+  /**
+   * The body as text, for answers such as JSON.
+   *
+   * @return the body read as UTF-8 text
+   */
   public String text() {
     return new String(body, StandardCharsets.UTF_8);
   }

@@ -88,6 +88,11 @@ public final class CoverProvider extends ContentProvider {
   /**
    * Not supported: there is nothing to list.
    *
+   * @param uri the address asked about, unused
+   * @param projection the columns wanted, unused
+   * @param selection which rows are wanted, unused
+   * @param args values for the selection, unused
+   * @param sortOrder the order wanted, unused
    * @return always null
    */
   @Nullable
@@ -100,6 +105,8 @@ public final class CoverProvider extends ContentProvider {
   /**
    * Not supported: covers are read-only.
    *
+   * @param uri where to add, unused
+   * @param values what to add, unused
    * @return always null
    */
   @Nullable
@@ -111,6 +118,10 @@ public final class CoverProvider extends ContentProvider {
   /**
    * Not supported: covers are read-only.
    *
+   * @param uri what to change, unused
+   * @param values the new values, unused
+   * @param selection which rows to change, unused
+   * @param args values for the selection, unused
    * @return always 0
    */
   @Override
@@ -121,6 +132,9 @@ public final class CoverProvider extends ContentProvider {
   /**
    * Not supported: covers are read-only.
    *
+   * @param uri what to delete, unused
+   * @param selection which rows to delete, unused
+   * @param args values for the selection, unused
    * @return always 0
    */
   @Override

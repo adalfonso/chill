@@ -28,6 +28,8 @@ public final class QueueStore {
   private final Path temp;
 
   /**
+   * Builds a store that keeps its queue in the given file.
+   *
    * @param file where the queue is kept; its folder must exist
    */
   public QueueStore(Path file) {

@@ -43,6 +43,8 @@ public final class LibraryTree {
   private LibraryTree() {}
 
   /**
+   * Builds the top level of the browse screen.
+   *
    * @param labels titles for the four entries, in order: shuffle, playlists, albums, artists
    * @return the four top-level entries in the order the car shows them
    */
@@ -55,6 +57,8 @@ public final class LibraryTree {
   }
 
   /**
+   * Names a playlist in the browse tree.
+   *
    * @param id the server's id
    * @return the id of a playlist, which lists its tracks
    */
@@ -63,6 +67,8 @@ public final class LibraryTree {
   }
 
   /**
+   * Names an album in the browse tree.
+   *
    * @param id the server's id
    * @return the id of an album, which lists its tracks
    */
@@ -71,6 +77,8 @@ public final class LibraryTree {
   }
 
   /**
+   * Names an artist in the browse tree.
+   *
    * @param id the server's id
    * @return the id of an artist, which lists its albums
    */

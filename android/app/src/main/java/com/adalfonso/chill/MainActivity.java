@@ -23,6 +23,8 @@ public class MainActivity extends BridgeActivity {
   /**
    * Registers the media plugin so the web page can call it, before Capacitor starts, then asks
    * for the notification permission if it has not been asked before.
+   *
+   * @param savedInstanceState what Android kept from an earlier run of this screen, or null
    */
   @Override
   public void onCreate(Bundle savedInstanceState) {

@@ -57,8 +57,11 @@ public final class MirrorPlayer extends SimpleBasePlayer {
 
   /**
    * Describes the player for the media session: idle, offering only what is needed to choose
-   * something to play, when there is nothing to show; otherwise the current track with an empty placeholder item before
-   * and after it, so next and previous appear exactly when the queue has them.
+   * something to play, when there is nothing to show; otherwise the current track with an empty
+   * placeholder item before and after it, so next and previous appear exactly when the queue has
+   * them.
+   *
+   * @return what the session should show now
    */
   @Override
   protected State getState() {
@@ -169,14 +172,25 @@ public final class MirrorPlayer extends SimpleBasePlayer {
         .build();
   }
 
-  /** A choice that reached the mirror is ignored: the native player handles what the car picks. */
+  /**
+   * A choice that reached the mirror is ignored: the native player handles what the car picks.
+   *
+   * @param mediaItems what was chosen, unused
+   * @param startIndex where to start in it, unused
+   * @param startPositionMs the position to start at, unused
+   * @return already done
+   */
   @Override
   protected ListenableFuture<?> handleSetMediaItems(
       List<MediaItem> mediaItems, int startIndex, long startPositionMs) {
     return Futures.immediateVoidFuture();
   }
 
-  /** The mirror has nothing to prepare. */
+  /**
+   * The mirror has nothing to prepare: the web page loads its own songs.
+   *
+   * @return already done
+   */
   @Override
   protected ListenableFuture<?> handlePrepare() {
     return Futures.immediateVoidFuture();

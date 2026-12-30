@@ -23,8 +23,9 @@ import org.json.JSONException;
 
 /**
  * The native player and everything that keeps it useful: it saves the queue as it plays, can
- * make a saved one playable again, and recovers once from an expired login mid-stream. All
- * calls must be made on the main thread.
+ * make a saved one playable again, and recovers once from an expired login mid-stream. It must be
+ * used on the main thread, where the player lives, except for {@link #items} and {@link
+ * #playable}: those only build items, so any thread may call them.
  */
 @UnstableApi
 public final class NativePlayback {
@@ -46,6 +47,8 @@ public final class NativePlayback {
   private String retriedItem;
 
   /**
+   * Starts looking after a player: from now on its queue is saved and refused streams are retried.
+   *
    * @param player the player to look after
    * @param auth used to refresh the login when a stream is refused
    * @param server where the tracks are streamed from
@@ -66,14 +69,17 @@ public final class NativePlayback {
     player.addListener(new Watcher());
   }
 
-  /** @return the player, for the media session to use */
+  /**
+   * The player being looked after.
+   *
+   * @return the player, for the media session to use
+   */
   public ExoPlayer player() {
     return player;
   }
 
   /**
-   * Turns a queue into something the media session can start. Unlike the rest of this class it does
-   * not touch the player, so it may be called on any thread.
+   * Turns a queue into something the media session can start.
    *
    * @param queue the tracks and where to start; every track must be readable
    * @return the playable items and where to start them

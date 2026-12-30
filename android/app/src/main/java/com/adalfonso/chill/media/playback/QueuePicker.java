@@ -24,6 +24,8 @@ public final class QueuePicker {
   private final Runnable takeSession;
 
   /**
+   * Builds a picker from what it needs to find a queue and hand over the session.
+   *
    * @param library where the tracks are fetched
    * @param hasLogin whether anybody is signed in
    * @param store where the last queue is saved

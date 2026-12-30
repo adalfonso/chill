@@ -56,6 +56,8 @@ public final class MirrorState {
   /**
    * Whether the mirror has nothing to show: nothing is playing here, or the phone is
    * remote-controlling another device.
+   *
+   * @return true when there is nothing to show
    */
   public boolean showMessage() {
     return !hasTrack || remote;

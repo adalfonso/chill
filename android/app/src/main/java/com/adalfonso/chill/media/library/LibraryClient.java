@@ -33,6 +33,8 @@ public final class LibraryClient {
   private final AuthedHttp http;
 
   /**
+   * Builds a client that asks through the given connection.
+   *
    * @param http signs each request with the user's login
    */
   public LibraryClient(AuthedHttp http) {
@@ -40,6 +42,8 @@ public final class LibraryClient {
   }
 
   /**
+   * Fetches one page of the playlists.
+   *
    * @param page which page, counting from 0
    * @param size how many per page
    * @return that page of playlists
@@ -50,6 +54,8 @@ public final class LibraryClient {
   }
 
   /**
+   * Fetches one page of all the albums.
+   *
    * @param page which page, counting from 0
    * @param size how many per page
    * @return that page of albums, by title
@@ -60,6 +66,8 @@ public final class LibraryClient {
   }
 
   /**
+   * Fetches one page of all the artists.
+   *
    * @param page which page, counting from 0
    * @param size how many per page
    * @return that page of artists, by name
@@ -70,6 +78,8 @@ public final class LibraryClient {
   }
 
   /**
+   * Fetches one page of an artist's albums.
+   *
    * @param artistId the artist
    * @param page which page, counting from 0
    * @param size how many per page
@@ -86,6 +96,8 @@ public final class LibraryClient {
   }
 
   /**
+   * Fetches an album's tracks, up to {@link #MAX_QUEUE} of them, to list or to play.
+   *
    * @param albumId the album
    * @return an album's tracks in disc and track order, as the server sent them
    * @throws IOException when the server cannot answer
@@ -97,6 +109,8 @@ public final class LibraryClient {
   }
 
   /**
+   * Fetches a playlist's tracks, up to {@link #MAX_QUEUE} of them, to list or to play.
+   *
    * @param playlistId the playlist
    * @return a playlist's tracks in order, as the server sent them
    * @throws IOException when the server cannot answer
@@ -106,6 +120,8 @@ public final class LibraryClient {
   }
 
   /**
+   * Fetches random tracks, for "Shuffle all".
+   *
    * @param count how many to pick
    * @return random tracks from the whole library, as the server sent them
    * @throws IOException when the server cannot answer

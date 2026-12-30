@@ -35,13 +35,19 @@ public final class PlaybackArbiter {
   private boolean webViewPlaying;
 
   /**
+   * Builds an arbiter that starts with the session on the mirror.
+   *
    * @param handoff what to call when the active side changes
    */
   public PlaybackArbiter(Handoff handoff) {
     this.handoff = handoff;
   }
 
-  /** @return the side the session is showing */
+  /**
+   * Which side has the session now.
+   *
+   * @return the side the session is showing
+   */
   public Side active() {
     return active;
   }
