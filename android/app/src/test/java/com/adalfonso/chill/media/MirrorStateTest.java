@@ -31,6 +31,12 @@ public class MirrorStateTest {
   }
 
   @Test
+  public void playing_on_another_device_is_not_playing_here() {
+    assertTrue(playingTrack().build().playingHere());
+    assertFalse(playingTrack().remote(true).build().playingHere());
+  }
+
+  @Test
   public void position_advances_from_the_push_while_playing() {
     MirrorState s = playingTrack().build().withReceivedAt(1_000);
 

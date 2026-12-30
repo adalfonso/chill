@@ -5,7 +5,10 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import androidx.annotation.Nullable;
+import androidx.car.app.connection.CarConnection;
 import androidx.core.content.ContextCompat;
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.Observer;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.util.UnstableApi;
@@ -62,9 +65,12 @@ public final class ChillMediaService extends MediaLibraryService {
 
   private final MediaBridgeHub hub = MediaBridgeHub.instance();
   private final MediaBridgeHub.StateListener hubListener = this::onHubChanged;
-  private final Runnable signOutListener = this::onSignedOut;
+  private final Runnable signOutListener = this::onLoginPageShown;
+  private final CarRemoteRule carRemoteRule = new CarRemoteRule(hub);
+  private final Observer<Integer> carObserver = this::onCarConnectionType;
   private final ListeningExecutorService network =
       MoreExecutors.listeningDecorator(Executors.newFixedThreadPool(2));
+  private LiveData<Integer> carConnection;
   private MirrorPlayer player;
   private MediaLibrarySession session;
   private ServerConfig server;
@@ -76,7 +82,7 @@ public final class ChillMediaService extends MediaLibraryService {
   private String lastQuery;
   private List<Node> lastResults = List.of();
 
-  /** Creates the players and the media session, and starts watching the hub. */
+  /** Creates the players and the media session, and starts watching the hub and the car. */
   @Override
   public void onCreate() {
     super.onCreate();
@@ -102,6 +108,8 @@ public final class ChillMediaService extends MediaLibraryService {
             .build();
     hub.addStateListener(hubListener);
     hub.addSignOutListener(signOutListener);
+    carConnection = new CarConnection(this).getType();
+    carConnection.observeForever(carObserver);
   }
 
   /**
@@ -116,11 +124,12 @@ public final class ChillMediaService extends MediaLibraryService {
     return session;
   }
 
-  /** Stops watching the hub and releases the session and player. */
+  /** Stops watching the hub and the car, and releases the session and player. */
   @Override
   public void onDestroy() {
     hub.removeStateListener(hubListener);
     hub.removeSignOutListener(signOutListener);
+    carConnection.removeObserver(carObserver);
     network.shutdown();
     session.release();
     nativePlayback.release();
@@ -129,15 +138,40 @@ public final class ChillMediaService extends MediaLibraryService {
     super.onDestroy();
   }
 
-  /** Lets the arbiter know when the web page starts playing. */
+  /**
+   * The web page reported its state: ends a remote connection if in a car, and lets the arbiter
+   * know when the page starts playing on the phone itself.
+   */
   private void onHubChanged() {
-    arbiter.onWebViewState(hub.state().isPlaying);
+    carRemoteRule.onPageState();
+    arbiter.onWebViewState(hub.state().playingHere());
   }
 
   /**
-   * The login is gone: stop the native player and forget the saved queue. The web page signing out
-   * and a failed refresh both report this, the latter from a background thread, so the work is
-   * handed to the main thread, where the player lives.
+   * The phone connected to a car or left it. Called with the current answer on start, too.
+   *
+   * @param type one of {@link CarConnection}'s connection types
+   */
+  private void onCarConnectionType(Integer type) {
+    carRemoteRule.onCarConnection(type != CarConnection.CONNECTION_TYPE_NOT_CONNECTED);
+  }
+
+  /**
+   * The web page landed on the login page. That is not proof of a sign-out: the server also sends
+   * the page there when only the short-lived access cookie has expired. So playback is paused and
+   * the login is refreshed to find out. If it really is gone, the refresh reports it to
+   * {@link #onSignedOut}, which forgets the queue. If it is still good, or the server cannot be
+   * reached, the queue is kept.
+   */
+  private void onLoginPageShown() {
+    nativePlayback.player().pause();
+    network.execute(auth::refresh);
+  }
+
+  /**
+   * The login is gone: stop the native player and forget the saved queue. A failed refresh reports
+   * this from a background thread, so the work is handed to the main thread, where the player
+   * lives.
    */
   private void onSignedOut() {
     new Handler(Looper.getMainLooper()).post(() -> nativePlayback.forget());
@@ -307,11 +341,14 @@ public final class ChillMediaService extends MediaLibraryService {
     }
 
     /**
-     * Asks the web page to pause.
+     * Asks the web page to pause, unless it is remote-controlling another device: it would pass the
+     * pause on and stop the music there.
      */
     @Override
     public void pauseWebView() {
-      hub.sendCommand(MirrorCommand.of(MirrorCommand.Action.PAUSE));
+      if (!hub.state().remote) {
+        hub.sendCommand(MirrorCommand.of(MirrorCommand.Action.PAUSE));
+      }
     }
 
     /**

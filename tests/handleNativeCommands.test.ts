@@ -4,6 +4,7 @@ const mock_play = vi.fn();
 const mock_next = vi.fn();
 const mock_previous = vi.fn();
 const mock_seek = vi.fn();
+const mock_disconnect = vi.fn();
 // Read by a vi.mock factory as it runs, so it must exist before the hoisted
 // vi.mock calls: vi.hoisted lifts it above them.
 const mock_now_playing = vi.hoisted(
@@ -21,6 +22,9 @@ vi.mock("../client/state/playerStore", () => ({
   now_playing: mock_now_playing,
   seek: (...args: unknown[]) => mock_seek(...args),
 }));
+vi.mock("../client/lib/disconnectRemote", () => ({
+  disconnectRemote: () => mock_disconnect(),
+}));
 vi.mock("../client/lib/native/mediaBridge", () => ({
   onNativeCommand: (...args: unknown[]) => mock_on_command(...args),
 }));
@@ -31,9 +35,14 @@ import {
 } from "../client/lib/native/handleNativeCommands";
 
 beforeEach(() => {
-  [mock_pause, mock_play, mock_next, mock_previous, mock_seek].forEach((fn) =>
-    fn.mockReset(),
-  );
+  [
+    mock_pause,
+    mock_play,
+    mock_next,
+    mock_previous,
+    mock_seek,
+    mock_disconnect,
+  ].forEach((fn) => fn.mockReset());
   mock_now_playing.value = { duration: 120 };
 });
 
@@ -92,6 +101,15 @@ describe("handleNativeCommand", () => {
     handleNativeCommand({ action: "seek" });
 
     expect(mock_seek).not.toHaveBeenCalled();
+  });
+
+  it("disconnects from the other device, even with no track", () => {
+    mock_now_playing.value = null;
+
+    handleNativeCommand({ action: "disconnect_remote" });
+
+    expect(mock_disconnect).toHaveBeenCalledTimes(1);
+    expect(mock_pause).not.toHaveBeenCalled();
   });
 
   it("ignores an unknown action", () => {

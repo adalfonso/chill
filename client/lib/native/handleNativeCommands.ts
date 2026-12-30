@@ -1,4 +1,5 @@
 import * as player from "@client/state/playerStore";
+import { disconnectRemote } from "@client/lib/disconnectRemote";
 import { onNativeCommand } from "./mediaBridge";
 import { useNext } from "@client/hooks/useNext";
 import { usePause } from "@client/hooks/usePause";
@@ -7,17 +8,22 @@ import { usePrevious } from "@client/hooks/usePrevious";
 import type { NativeMediaCommand } from "@common/nativeMedia";
 
 /**
- * Run one car command against the phone's player
+ * Run one native command against the phone's player
  *
  * Play, pause, next, and previous go through the same hooks the on-screen
  * controls use, so a phone that is a DeviceConnect target still tells its
- * controller about the change. Commands do nothing when no track is current,
- * and unknown actions are ignored so a newer native build cannot break this
- * client.
+ * controller about the change. Those commands do nothing when no track is
+ * current. Disconnect always runs, since a remote may have no track yet.
+ * Unknown actions are ignored so a newer native build cannot break this client.
  *
- * @param command - the command relayed from the car
+ * @param command - the command from the car or the native media service
  */
 export const handleNativeCommand = (command: NativeMediaCommand): void => {
+  if (command.action === "disconnect_remote") {
+    disconnectRemote();
+    return;
+  }
+
   const track = player.now_playing.value;
 
   if (!track) {

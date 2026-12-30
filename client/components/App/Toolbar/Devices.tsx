@@ -6,6 +6,7 @@ import { Close } from "@client/components/ui/Close";
 import { DeviceClient, Maybe } from "@common/types";
 import { WifiIcon } from "@client/components/ui/icons/WifiIcon";
 import { api } from "@client/client";
+import { disconnectRemote } from "@client/lib/disconnectRemote";
 import { noPropagate } from "@client/lib/Event";
 import { useAppState } from "@hooks/useAppState";
 
@@ -49,14 +50,7 @@ export const Devices = ({ onClose }: DevicesProps) => {
     selected_device.value = null;
   });
 
-  const disconnect = noPropagate(() => {
-    if (!outgoing_connection.value) {
-      return;
-    }
-
-    ws.emit(ClientSocketEvent.Disconnect, { to: outgoing_connection.value });
-    outgoing_connection.value = null;
-  });
+  const disconnect = noPropagate(disconnectRemote);
 
   return (
     <div className="fullscreen center-content transparent" onClick={onClose}>

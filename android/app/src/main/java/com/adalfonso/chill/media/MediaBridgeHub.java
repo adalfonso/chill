@@ -89,8 +89,8 @@ public final class MediaBridgeHub {
   }
 
   /**
-   * The user signed out: clears the playback, tells the sign-out listeners and ignores pushes until
-   * {@link #markSignedIn}.
+   * The web page is on the login page, after a sign-out or an expired access cookie: clears the
+   * playback, tells the sign-out listeners and ignores pushes until {@link #markSignedIn}.
    */
   public void markSignedOut() {
     signedOut = true;

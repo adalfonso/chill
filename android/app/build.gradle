@@ -43,6 +43,8 @@ dependencies {
     implementation "androidx.media3:media3-session:$media3Version"
     implementation "androidx.media3:media3-exoplayer:$media3Version"
     implementation "androidx.media3:media3-datasource:$media3Version"
+    // Only for CarConnection, which says whether the phone is connected to a car
+    implementation "androidx.car.app:app:$carAppVersion"
     testImplementation "junit:junit:$junitVersion"
     // Android's own org.json is a stub in local unit tests, so use the real one
     testImplementation "org.json:json:$orgJsonVersion"

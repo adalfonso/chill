@@ -62,6 +62,16 @@ public final class MirrorState {
   }
 
   /**
+   * Whether the phone itself is playing. While it remote-controls another device, the page reports
+   * that device's playback as its own, which does not count.
+   *
+   * @return true when sound is coming from the web page
+   */
+  public boolean playingHere() {
+    return isPlaying && !remote;
+  }
+
+  /**
    * Where playback is at a given time: advances from the snapshot while playing, holds when paused
    * or buffering, and never passes the end. It also stops advancing {@link #MAX_EXTRAPOLATION_MS}
    * after the snapshot, so a page that stopped reporting does not leave the car's progress bar

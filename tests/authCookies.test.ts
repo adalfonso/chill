@@ -75,6 +75,11 @@ describe("clear-cookie options", () => {
       refreshTokenCookieOptions().path,
     );
   });
+
+  it("are Secure, or the client ignores the clear and keeps the cookie", () => {
+    expect(clearAccessTokenCookieOptions().secure).toBe(true);
+    expect(clearRefreshTokenCookieOptions().secure).toBe(true);
+  });
 });
 
 describe("INSECURE_DEV_COOKIES dev switch", () => {
@@ -117,6 +122,8 @@ describe("INSECURE_DEV_COOKIES dev switch", () => {
     expect(cookies.REFRESH_TOKEN_COOKIE).toBe("refresh_token");
     expect(cookies.accessTokenCookieOptions().secure).toBe(false);
     expect(cookies.refreshTokenCookieOptions().secure).toBe(false);
+    expect(cookies.clearAccessTokenCookieOptions().secure).toBe(false);
+    expect(cookies.clearRefreshTokenCookieOptions().secure).toBe(false);
   });
 
   it.each([
@@ -124,11 +131,14 @@ describe("INSECURE_DEV_COOKIES dev switch", () => {
     ["development", "false"],
     ["production", "true"],
     ["test", "true"],
-  ])("stays Secure and prefixed for NODE_ENV=%s, switch=%s", async (env, value) => {
-    const cookies = await loadWithEnv(env, value);
+  ])(
+    "stays Secure and prefixed for NODE_ENV=%s, switch=%s",
+    async (env, value) => {
+      const cookies = await loadWithEnv(env, value);
 
-    expect(cookies.ACCESS_TOKEN_COOKIE).toBe("__Secure-access_token");
-    expect(cookies.accessTokenCookieOptions().secure).toBe(true);
-    expect(cookies.refreshTokenCookieOptions().secure).toBe(true);
-  });
+      expect(cookies.ACCESS_TOKEN_COOKIE).toBe("__Secure-access_token");
+      expect(cookies.accessTokenCookieOptions().secure).toBe(true);
+      expect(cookies.refreshTokenCookieOptions().secure).toBe(true);
+    },
+  );
 });
