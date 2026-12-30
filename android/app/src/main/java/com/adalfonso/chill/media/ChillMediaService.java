@@ -4,6 +4,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.car.app.connection.CarConnection;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.LiveData;
@@ -31,6 +32,7 @@ import com.adalfonso.chill.media.library.Node;
 import com.adalfonso.chill.media.playback.NativePlayback;
 import com.adalfonso.chill.media.playback.NativePlayerFactory;
 import com.adalfonso.chill.media.playback.PlaybackArbiter;
+import com.adalfonso.chill.media.playback.QueuePicker;
 import com.adalfonso.chill.media.playback.QueueStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.FutureCallback;
@@ -59,8 +61,8 @@ public final class ChillMediaService extends MediaLibraryService {
   /** Most results asked for per kind (artists, albums, tracks) in a search. */
   private static final int SEARCH_LIMIT = 20;
 
-  /** How many tracks "Shuffle all" queues. */
-  private static final int SHUFFLE_COUNT = 50;
+  /** Replaces the configured server in a test, so the real one is never asked; null in the app. */
+  @VisibleForTesting static volatile ServerConfig serverForTests;
 
   private final MediaBridgeHub hub = MediaBridgeHub.instance();
   private final MediaBridgeHub.StateListener hubListener = this::onHubChanged;
@@ -74,7 +76,7 @@ public final class ChillMediaService extends MediaLibraryService {
   private MediaLibrarySession session;
   private ServerConfig server;
   private SessionAuth auth;
-  private QueueStore queueStore;
+  private QueuePicker queuePicker;
   private NativePlayback nativePlayback;
   private PlaybackArbiter arbiter;
   /** Whether the menu was last built for a signed-in user; null until something asks for it. */
@@ -89,18 +91,20 @@ public final class ChillMediaService extends MediaLibraryService {
     super.onCreate();
     player = new MirrorPlayer(Looper.getMainLooper(), hub);
 
-    server = ServerConfig.fromCapacitor(this);
+    server = serverForTests == null ? ServerConfig.fromCapacitor(this) : serverForTests;
     HttpTransport transport = new HttpTransport();
     auth = new SessionAuth(new WebViewCookieJar(), transport, server);
     AuthedHttp http = new AuthedHttp(auth, transport, server);
     library = new LibraryClient(http);
-    queueStore = QueueStore.forApp(this);
+    QueueStore queueStore = QueueStore.forApp(this);
     auth.addSignedOutListener(this::onSignedOut);
 
     ExoPlayer exo = NativePlayerFactory.create(this, auth, server);
     nativePlayback =
         new NativePlayback(exo, auth, server, queueStore, () -> arbiter.onNativeStarted());
     arbiter = new PlaybackArbiter(new Handoff());
+    queuePicker =
+        new QueuePicker(library, auth::hasLogin, queueStore, () -> arbiter.onNativeStarted());
 
     session =
         new MediaLibrarySession.Builder(this, player, new LibraryCallback())
@@ -337,33 +341,6 @@ public final class ChillMediaService extends MediaLibraryService {
     return lastResults;
   }
 
-  /**
-   * What to play for a chosen entry: the queue it belongs to and where in it to start.
-   *
-   * @param mediaId the chosen entry
-   * @return the queue and where to start in it
-   * @throws IOException when the server cannot answer
-   */
-  private MediaSession.MediaItemsWithStartPosition queueFor(String mediaId) throws IOException {
-    LibraryTree.Target target = LibraryTree.parse(mediaId);
-    List<String> tracks =
-        switch (target.kind()) {
-          case SHUFFLE -> library.randomTracks(SHUFFLE_COUNT);
-          case ALBUM, TRACK_IN_ALBUM -> library.albumTracks(target.listId());
-          case PLAYLIST, TRACK_IN_PLAYLIST -> library.playlistTracks(target.listId());
-          default -> List.of();
-        };
-    List<MediaItem> items = nativePlayback.items(tracks);
-    int start =
-        LibraryTree.startIndex(items.stream().map(item -> item.mediaId).toList(), target.trackId());
-
-    if (items.isEmpty()) {
-      throw new IOException("nothing to play");
-    }
-
-    return new MediaSession.MediaItemsWithStartPosition(items, start, 0);
-  }
-
   /** Points the media session at the mirror or the native player, and pauses whichever loses. */
   private final class Handoff implements PlaybackArbiter.Handoff {
 
@@ -420,10 +397,9 @@ public final class ChillMediaService extends MediaLibraryService {
 
     /**
      * Android asks what to play when the car taps Chill with nothing loaded, even if the app was
-     * killed. The answer is the last saved queue; the native player takes the session first, but
-     * only when it is to be played, since Android also asks just to describe what was last playing.
-     * With no login the queue is forgotten. {@link SavedQueueCleanup} normally did that already for
-     * a sign-out while this service was not running; this covers one it did not get to see.
+     * killed. {@link QueuePicker#resumed} answers with the last saved queue. With no login it
+     * forgets the queue instead. {@link SavedQueueCleanup} normally did that already for a sign-out
+     * while this service was not running; this covers one it did not get to see.
      *
      * @param mediaSession the session asked
      * @param controller the app asking
@@ -433,26 +409,13 @@ public final class ChillMediaService extends MediaLibraryService {
     @Override
     public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onPlaybackResumption(
         MediaSession mediaSession, MediaSession.ControllerInfo controller, boolean isForPlayback) {
-      if (!auth.hasLogin()) {
-        queueStore.delete();
-
-        return Futures.immediateFailedFuture(new UnsupportedOperationException("signed out"));
-      }
-
-      return nativePlayback
-          .savedQueue()
-          .map(
-              queue -> {
-                if (isForPlayback) {
-                  arbiter.onNativeStarted();
-                }
-
-                return Futures.immediateFuture(queue);
-              })
+      return queuePicker
+          .resumed(isForPlayback)
+          .map(queue -> Futures.immediateFuture(nativePlayback.playable(queue)))
           .orElseGet(
               () ->
                   Futures.<MediaSession.MediaItemsWithStartPosition>immediateFailedFuture(
-                      new UnsupportedOperationException("no saved queue")));
+                      new UnsupportedOperationException("nothing to resume")));
     }
 
     /**
@@ -630,7 +593,8 @@ public final class ChillMediaService extends MediaLibraryService {
       }
 
       ListenableFuture<MediaSession.MediaItemsWithStartPosition> fetched =
-          network.submit(() -> queueFor(mediaItems.get(0).mediaId));
+          network.submit(
+              () -> nativePlayback.playable(queuePicker.chosen(mediaItems.get(0).mediaId)));
       reportFailure(fetched);
 
       // The queue is fetched off the main thread; the player swap must happen on it

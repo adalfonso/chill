@@ -77,7 +77,7 @@ public class NativePlaybackTest {
     waitUntil(file::exists);
 
     start();
-    MediaSession.MediaItemsWithStartPosition saved = playback.savedQueue().orElseThrow();
+    MediaSession.MediaItemsWithStartPosition saved = playback.playable(store.load().orElseThrow());
 
     assertEquals(
         List.of("0", "1", "2"),
@@ -102,7 +102,7 @@ public class NativePlaybackTest {
     Thread.sleep(1_000);
 
     start();
-    MediaSession.MediaItemsWithStartPosition saved = playback.savedQueue().orElseThrow();
+    MediaSession.MediaItemsWithStartPosition saved = playback.playable(store.load().orElseThrow());
 
     assertEquals(0, saved.startIndex);
     assertEquals(0, saved.startPositionMs);

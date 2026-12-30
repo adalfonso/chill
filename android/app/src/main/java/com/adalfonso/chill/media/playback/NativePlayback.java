@@ -17,14 +17,13 @@ import com.adalfonso.chill.media.auth.SessionAuth;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONException;
 
 /**
  * The native player and everything that keeps it useful: it saves the queue as it plays, can
- * reload it after the app was killed, and recovers once from an expired login mid-stream. All
+ * make a saved one playable again, and recovers once from an expired login mid-stream. All
  * calls must be made on the main thread.
  */
 @UnstableApi
@@ -73,17 +72,15 @@ public final class NativePlayback {
   }
 
   /**
-   * Reads the last saved queue as something the media session can start.
+   * Turns a queue into something the media session can start. Unlike the rest of this class it does
+   * not touch the player, so it may be called on any thread.
    *
-   * @return the queue and where to resume it, or empty when nothing usable is saved
+   * @param queue the tracks and where to start; every track must be readable
+   * @return the playable items and where to start them
    */
-  public Optional<MediaSession.MediaItemsWithStartPosition> savedQueue() {
-    return store
-        .load()
-        .map(
-            saved ->
-                new MediaSession.MediaItemsWithStartPosition(
-                    items(saved.tracks()), saved.index(), saved.positionMs()));
+  public MediaSession.MediaItemsWithStartPosition playable(QueueSnapshot queue) {
+    return new MediaSession.MediaItemsWithStartPosition(
+        items(queue.tracks()), queue.index(), queue.positionMs());
   }
 
   /**
