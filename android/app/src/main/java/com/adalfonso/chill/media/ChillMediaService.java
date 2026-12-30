@@ -410,7 +410,8 @@ public final class ChillMediaService extends MediaLibraryService {
     @Override
     public MediaSession.ConnectionResult onConnect(
         MediaSession mediaSession, MediaSession.ControllerInfo controller) {
-      if (!CallerAllowlist.isAllowed(controller.getPackageName(), getPackageName())) {
+      if (!CallerAllowlist.isAllowed(
+          controller.getPackageName(), controller.isPackageNameVerified(), getPackageName())) {
         return MediaSession.ConnectionResult.reject();
       }
 
