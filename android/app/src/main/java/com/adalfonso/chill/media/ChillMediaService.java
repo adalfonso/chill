@@ -99,7 +99,7 @@ public final class ChillMediaService extends MediaLibraryService {
     queueStore = new QueueStore(new File(getNoBackupFilesDir(), "queue.json").toPath());
     auth.addSignedOutListener(this::onSignedOut);
 
-    ExoPlayer exo = NativePlayerFactory.create(this, auth);
+    ExoPlayer exo = NativePlayerFactory.create(this, auth, server);
     nativePlayback =
         new NativePlayback(exo, auth, server, queueStore, () -> arbiter.onNativeStarted());
     arbiter = new PlaybackArbiter(new Handoff());
@@ -605,8 +605,8 @@ public final class ChillMediaService extends MediaLibraryService {
     /**
      * The car chose something to play. It is turned into its queue (the album or playlist it is in,
      * or random tracks), the native player takes the session, and playback starts at the chosen
-     * track. Anything that is not from our tree is left to media3's default. When the queue cannot
-     * be fetched, the car is told why.
+     * track. Anything that is not from our tree is refused, because media3's default asks {@link
+     * #onAddMediaItems}. When the queue cannot be fetched, the car is told why.
      *
      * @param mediaSession the session asked
      * @param controller the app choosing
@@ -645,6 +645,24 @@ public final class ChillMediaService extends MediaLibraryService {
             return queue;
           },
           ContextCompat.getMainExecutor(ChillMediaService.this));
+    }
+
+    /**
+     * Refuses items from other apps. media3's default accepts any item that carries a web address,
+     * but this app only plays queues it built itself.
+     *
+     * @param mediaSession the session asked
+     * @param controller the app asking
+     * @param mediaItems what it wants to add
+     * @return always a failure
+     */
+    @Override
+    public ListenableFuture<List<MediaItem>> onAddMediaItems(
+        MediaSession mediaSession,
+        MediaSession.ControllerInfo controller,
+        List<MediaItem> mediaItems) {
+      return Futures.immediateFailedFuture(
+          new UnsupportedOperationException("only Chill's own queues can be played"));
     }
 
     /**

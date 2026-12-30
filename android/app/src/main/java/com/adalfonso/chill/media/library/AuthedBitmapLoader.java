@@ -77,13 +77,11 @@ public final class AuthedBitmapLoader implements BitmapLoader {
    * @throws IOException when the address is not Chill's, or the cover cannot be read
    */
   private Bitmap fetch(String url) throws IOException {
-    String base = server.baseUrl();
-
-    if (!url.startsWith(base + "/")) {
+    if (!server.owns(url)) {
       throw new IOException("not a Chill address");
     }
 
-    Reply reply = http.get(url.substring(base.length()));
+    Reply reply = http.get(url.substring(server.baseUrl().length()));
 
     if (reply.status() != 200) {
       throw new IOException("cover request failed: " + reply.status());

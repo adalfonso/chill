@@ -51,6 +51,16 @@ public final class ServerConfig {
   }
 
   /**
+   * Whether an address is on the Chill server. The login must only be sent to one that is.
+   *
+   * @param url the full address
+   * @return true when it is Chill's
+   */
+  public boolean owns(String url) {
+    return url.startsWith(baseUrl + "/");
+  }
+
+  /**
    * The refresh endpoint, whose URL the refresh cookie is read with.
    *
    * @return the full address
