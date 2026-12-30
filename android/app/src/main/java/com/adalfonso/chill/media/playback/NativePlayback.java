@@ -234,9 +234,10 @@ public final class NativePlayback {
   }
 
   /**
-   * Refreshes the login and restarts the current item where it stopped. Tried once per item, so a
-   * login that is really gone does not loop. Another try is allowed once the item plays again, or
-   * when the refresh failed only temporarily.
+   * Refreshes the login and starts the player again. After an error the player keeps its place, so
+   * it carries on where it stopped, or with whatever was chosen while the login was refreshing.
+   * Tried once per item, so a login that is really gone does not loop. Another try is allowed once
+   * the item plays again, or when the refresh failed only temporarily.
    */
   private void recoverFromExpiredLogin() {
     MediaItem item = player.getCurrentMediaItem();
@@ -246,19 +247,13 @@ public final class NativePlayback {
     }
 
     retriedItem = item.mediaId;
-    int index = player.getCurrentMediaItemIndex();
-    long position = player.getCurrentPosition();
 
     background.execute(
         () -> {
           SessionAuth.Outcome outcome = auth.refresh();
 
           if (outcome == SessionAuth.Outcome.REFRESHED) {
-            main.post(
-                () -> {
-                  player.seekTo(index, position);
-                  player.prepare();
-                });
+            main.post(player::prepare);
           } else if (outcome == SessionAuth.Outcome.TRANSIENT_FAILURE) {
             main.post(() -> retriedItem = null);
           }

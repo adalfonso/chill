@@ -25,12 +25,14 @@ import com.adalfonso.chill.media.auth.Reply;
 import com.adalfonso.chill.media.auth.ServerConfig;
 import com.adalfonso.chill.media.auth.SessionAuth;
 import java.io.File;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
@@ -56,6 +58,8 @@ public class NativePlaybackTest {
   private final AtomicInteger refreshes = new AtomicInteger();
   private final AtomicInteger errors = new AtomicInteger();
   private volatile int refreshStatus = 200;
+  /** Holds each refresh until it is opened; open unless a test closes it. */
+  private volatile CountDownLatch refreshGate = new CountDownLatch(0);
   private NativePlayback playback;
   private DataSource.Factory source = RefusedSource::new;
 
@@ -143,6 +147,60 @@ public class NativePlaybackTest {
     waitUntil(() -> refreshes.get() == 2);
   }
 
+  @Test
+  public void a_refreshed_login_carries_on_at_the_same_place() throws Exception {
+    start();
+    onMain(
+        () -> {
+          playback.player().setMediaItems(playback.items(tracks(3)), 1, 30_000);
+          playback.player().prepare();
+        });
+    waitUntil(() -> errors.get() >= 2);
+
+    assertEquals("1 at 30000", place());
+  }
+
+  @Test
+  public void a_track_chosen_while_the_login_refreshes_is_kept() throws Exception {
+    refreshGate = new CountDownLatch(1);
+    start();
+    onMain(
+        () -> {
+          playback.player().setMediaItems(playback.items(tracks(3)), 0, 30_000);
+          playback.player().prepare();
+        });
+    waitUntil(() -> refreshes.get() == 1);
+
+    onMain(() -> playback.player().seekToNextMediaItem());
+    refreshGate.countDown();
+    // The chosen track is refused too, which shows the player was started again
+    waitUntil(() -> errors.get() >= 2);
+
+    assertEquals("1 at 0", place());
+  }
+
+  /** The current track's index and position, as "index at milliseconds". */
+  private String place() {
+    String[] place = {""};
+    onMain(
+        () ->
+            place[0] =
+                playback.player().getCurrentMediaItemIndex()
+                    + " at "
+                    + playback.player().getCurrentPosition());
+
+    return place[0];
+  }
+
+  /** Blocks a refresh until {@link #refreshGate} opens. */
+  private void waitAtGate() throws IOException {
+    try {
+      refreshGate.await();
+    } catch (InterruptedException e) {
+      throw new IOException(e);
+    }
+  }
+
   private boolean finished() {
     boolean[] ended = {false};
     onMain(() -> ended[0] = playback.player().getPlaybackState() == Player.STATE_ENDED);
@@ -195,6 +253,7 @@ public class NativePlaybackTest {
             jar,
             (method, url, headers) -> {
               refreshes.incrementAndGet();
+              waitAtGate();
 
               return new Reply(refreshStatus, new byte[0], List.of("access_token=a"));
             },
