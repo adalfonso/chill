@@ -4,7 +4,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-import android.webkit.CookieManager;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import org.junit.After;
 import org.junit.Test;
@@ -23,9 +22,11 @@ public class WebViewCookieJarTest {
 
   private final WebViewCookieJar jar = new WebViewCookieJar();
 
+  /** Expires only the cookies set here. The jar is the app's own, so it may hold a real login. */
   @After
   public void clear() {
-    CookieManager.getInstance().removeAllCookies(null);
+    jar.store(REFRESH, "__Secure-access_token=; Path=/; Secure; Max-Age=0");
+    jar.store(REFRESH, "__Secure-refresh_token=; Path=/auth/refresh; Secure; Max-Age=0");
   }
 
   @Test
