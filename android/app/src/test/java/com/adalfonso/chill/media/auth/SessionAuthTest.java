@@ -5,6 +5,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +23,7 @@ public class SessionAuthTest {
   private final FakeJar jar = new FakeJar();
   private final List<Map<String, String>> sentHeaders = new ArrayList<>();
   private Transport transport;
+  private long now;
 
   @Before
   public void setUp() {
@@ -34,7 +37,8 @@ public class SessionAuthTest {
   }
 
   private SessionAuth auth() {
-    return new SessionAuth(jar, (m, u, h) -> transport.send(m, u, h), SERVER);
+    return new SessionAuth(
+        jar, (m, u, h) -> transport.send(m, u, h), SERVER, () -> now, millis -> now += millis);
   }
 
   @Test
@@ -112,6 +116,53 @@ public class SessionAuthTest {
     transport = (m, u, h) -> Reply.of(503, "", List.of());
     assertEquals(SessionAuth.Outcome.TRANSIENT_FAILURE, auth.refresh());
     assertEquals(0, heard[0]);
+  }
+
+  @Test
+  public void a_lost_reply_is_asked_for_again_until_it_arrives() {
+    AtomicInteger calls = new AtomicInteger();
+    transport = (m, u, h) -> {
+      // The first reply is lost, then there is no network at all for a moment
+      switch (calls.incrementAndGet()) {
+        case 1 -> throw new SocketTimeoutException("read timed out");
+        case 2, 3 -> throw new UnknownHostException("chill.test");
+        default -> {
+          sentHeaders.add(h);
+
+          return Reply.of(200, "", List.of("r=2; Path=/auth/refresh"));
+        }
+      }
+    };
+
+    assertEquals(SessionAuth.Outcome.REFRESHED, auth().refresh());
+    assertEquals(4, calls.get());
+    assertEquals("__Secure-refresh_token=r1", sentHeaders.get(0).get("Cookie"));
+    assertEquals(List.of("r=2; Path=/auth/refresh"), jar.stored);
+  }
+
+  @Test
+  public void no_try_starts_too_late_for_the_server_to_accept_the_old_token() {
+    List<Long> starts = new ArrayList<>();
+    transport = (m, u, h) -> {
+      starts.add(now);
+      now += 3_000;
+      throw new SocketTimeoutException("read timed out");
+    };
+
+    assertEquals(SessionAuth.Outcome.TRANSIENT_FAILURE, auth().refresh());
+    assertEquals(List.of(0L, 5_000L, 10_000L, 15_000L, 20_000L), starts);
+  }
+
+  @Test
+  public void without_a_network_it_gives_up_at_once() {
+    AtomicInteger calls = new AtomicInteger();
+    transport = (m, u, h) -> {
+      calls.incrementAndGet();
+      throw new UnknownHostException("chill.test");
+    };
+
+    assertEquals(SessionAuth.Outcome.TRANSIENT_FAILURE, auth().refresh());
+    assertEquals(1, calls.get());
   }
 
   @Test

@@ -1,10 +1,15 @@
 package com.adalfonso.chill.media.auth;
 
 import java.io.IOException;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.UnknownHostException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.LongSupplier;
+import javax.net.ssl.SSLHandshakeException;
 
 /**
  * Keeps the native side signed in using the cookies the WebView already holds. Cookies
@@ -21,9 +26,31 @@ public final class SessionAuth {
     TRANSIENT_FAILURE
   }
 
+  /** Waits between tries. Split out so tests need not really wait. */
+  interface Pause {
+    /**
+     * Waits.
+     *
+     * @param millis how long
+     * @throws InterruptedException when told to stop waiting
+     */
+    void sleep(long millis) throws InterruptedException;
+  }
+
+  /**
+   * How long after the first try another may start. The server takes a used token again for 30
+   * seconds; this leaves 10 of them for the last try to connect.
+   */
+  static final long RETRY_WINDOW_MS = 20_000;
+
+  /** How long to wait after a lost reply before trying again. */
+  static final long RETRY_WAIT_MS = 2_000;
+
   private final CookieJar jar;
   private final Transport transport;
   private final ServerConfig server;
+  private final LongSupplier clock;
+  private final Pause pause;
   private final List<Runnable> signedOutListeners = new CopyOnWriteArrayList<>();
   private final Object lock = new Object();
   private boolean refreshing;
@@ -37,9 +64,25 @@ public final class SessionAuth {
    * @param server where it is sent
    */
   public SessionAuth(CookieJar jar, Transport transport, ServerConfig server) {
+    this(jar, transport, server, () -> System.nanoTime() / 1_000_000, Thread::sleep);
+  }
+
+  /**
+   * Builds an auth helper with its own sense of time, for tests.
+   *
+   * @param jar where the cookies live
+   * @param transport sends the refresh
+   * @param server where it is sent
+   * @param clock a time in milliseconds that only moves forward
+   * @param pause waits between tries
+   */
+  SessionAuth(
+      CookieJar jar, Transport transport, ServerConfig server, LongSupplier clock, Pause pause) {
     this.jar = jar;
     this.transport = transport;
     this.server = server;
+    this.clock = clock;
+    this.pause = pause;
   }
 
   /**
@@ -90,7 +133,7 @@ public final class SessionAuth {
     Outcome outcome = Outcome.TRANSIENT_FAILURE;
 
     try {
-      outcome = refreshOnce(true);
+      outcome = refreshUntilAnswered();
     } finally {
       synchronized (lock) {
         lastOutcome = outcome;
@@ -126,26 +169,69 @@ public final class SessionAuth {
   }
 
   /**
+   * Refreshes, trying again when the reply may have been lost. Each refresh uses up the token: if
+   * the server handled it but its reply never arrived, only the old token is left here. The server
+   * takes that one again for a short while and sends the same new token, but later it looks stolen
+   * and the whole login is ended. So the retries happen now, not whenever a refresh is next needed.
+   *
+   * <p>When no try can have reached the server the token is still good, and this gives up at once.
+   *
+   * @return how it ended
+   */
+  private Outcome refreshUntilAnswered() {
+    long giveUpAt = clock.getAsLong() + RETRY_WINDOW_MS;
+    boolean mayHaveArrived = false;
+
+    while (true) {
+      try {
+        return refreshOnce(true);
+      } catch (IOException e) {
+        mayHaveArrived = mayHaveArrived || !neverArrived(e);
+      }
+
+      if (!mayHaveArrived || clock.getAsLong() + RETRY_WAIT_MS > giveUpAt) {
+        return Outcome.TRANSIENT_FAILURE;
+      }
+
+      try {
+        pause.sleep(RETRY_WAIT_MS);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+
+        return Outcome.TRANSIENT_FAILURE;
+      }
+    }
+  }
+
+  /**
+   * Whether a request failed before any of it could reach the server.
+   *
+   * @param failure why it failed
+   * @return true when no connection was made; false when unsure
+   */
+  private static boolean neverArrived(IOException failure) {
+    return failure instanceof UnknownHostException
+        || failure instanceof ConnectException
+        || failure instanceof NoRouteToHostException
+        || failure instanceof SSLHandshakeException;
+  }
+
+  /**
    * Sends one refresh. A 401 is retried once if the cookie changed in the meantime: the web page
    * may have won the same rotation, and its new cookie is already in the jar.
    *
    * @param mayRetry whether a changed cookie earns one more try
    * @return how it ended
+   * @throws IOException when no answer came back
    */
-  private Outcome refreshOnce(boolean mayRetry) {
+  private Outcome refreshOnce(boolean mayRetry) throws IOException {
     String sent = jar.cookies(server.refreshUrl());
 
     if (sent == null || sent.isEmpty()) {
       return Outcome.SIGNED_OUT;
     }
 
-    Reply reply;
-
-    try {
-      reply = transport.send("POST", server.refreshUrl(), headersWith(sent));
-    } catch (IOException e) {
-      return Outcome.TRANSIENT_FAILURE;
-    }
+    Reply reply = transport.send("POST", server.refreshUrl(), headersWith(sent));
 
     if (reply.status() == 401) {
       boolean changed = !Objects.equals(sent, jar.cookies(server.refreshUrl()));
