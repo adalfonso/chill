@@ -19,13 +19,22 @@ import java.util.Map;
 @UnstableApi
 public final class NativePlayerFactory {
 
+  /**
+   * How long the server may stay silent before a stream counts as failed. A song that has to be
+   * converted first sends nothing until all of it is converted, which can outlast the library's 8
+   * seconds, and every retry starts another conversion. The limit also decides how soon a
+   * connection that dies mid-song is replaced, so it stays under the 50 seconds of music the
+   * player keeps ready.
+   */
+  private static final int READ_TIMEOUT_MS = 40_000;
+
   /** Holds only static methods, so it is never created. */
   private NativePlayerFactory() {}
 
   /**
    * Creates a player for music: it asks for audio focus, pauses when headphones come out, and
    * keeps the network awake while playing. It streams only from the Chill server, with the user's
-   * login.
+   * login, and waits up to {@link #READ_TIMEOUT_MS} for a song the server has to convert first.
    *
    * @param context the app context
    * @param auth where the access cookie comes from
@@ -35,7 +44,8 @@ public final class NativePlayerFactory {
   public static ExoPlayer create(Context context, SessionAuth auth, ServerConfig server) {
     DataSource.Factory authed =
         new ResolvingDataSource.Factory(
-            new DefaultHttpDataSource.Factory(), spec -> withLogin(spec, auth, server));
+            new DefaultHttpDataSource.Factory().setReadTimeoutMs(READ_TIMEOUT_MS),
+            spec -> withLogin(spec, auth, server));
 
     return new ExoPlayer.Builder(context)
         .setMediaSourceFactory(new DefaultMediaSourceFactory(authed))
