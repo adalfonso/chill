@@ -48,8 +48,9 @@ public final class MediaBridgePlugin extends Plugin {
   }
 
   /**
-   * Reacts to a page load: the login page means the user signed out, so the car view is cleared
-   * and late pushes from the old page are ignored; any other page lifts that block.
+   * Reacts to a page load: the login page means the page has no working login, because the user signed
+   * out or the access cookie expired. The car view is cleared and late pushes from the old page
+   * are ignored; any other page lifts that block.
    */
   static void applyNavigation(MediaBridgeHub hub, String path) {
     if (isLoginPath(path)) {

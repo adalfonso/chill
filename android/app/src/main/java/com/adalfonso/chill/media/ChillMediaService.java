@@ -62,7 +62,7 @@ public final class ChillMediaService extends MediaLibraryService {
 
   private final MediaBridgeHub hub = MediaBridgeHub.instance();
   private final MediaBridgeHub.StateListener hubListener = this::onHubChanged;
-  private final Runnable signOutListener = this::onSignedOut;
+  private final Runnable signOutListener = this::onLoginPageShown;
   private final ListeningExecutorService network =
       MoreExecutors.listeningDecorator(Executors.newFixedThreadPool(2));
   private MirrorPlayer player;
@@ -135,9 +135,21 @@ public final class ChillMediaService extends MediaLibraryService {
   }
 
   /**
-   * The login is gone: stop the native player and forget the saved queue. The web page signing out
-   * and a failed refresh both report this, the latter from a background thread, so the work is
-   * handed to the main thread, where the player lives.
+   * The web page landed on the login page. That is not proof of a sign-out: the server also sends
+   * the page there when only the short-lived access cookie has expired. So playback is paused and
+   * the login is refreshed to find out. If it really is gone, the refresh reports it to
+   * {@link #onSignedOut}, which forgets the queue. If it is still good, or the server cannot be
+   * reached, the queue is kept.
+   */
+  private void onLoginPageShown() {
+    nativePlayback.player().pause();
+    network.execute(auth::refresh);
+  }
+
+  /**
+   * The login is gone: stop the native player and forget the saved queue. A failed refresh reports
+   * this from a background thread, so the work is handed to the main thread, where the player
+   * lives.
    */
   private void onSignedOut() {
     new Handler(Looper.getMainLooper()).post(() -> nativePlayback.forget());
