@@ -13,6 +13,11 @@ already playing. The WebView stays the only player. See
   no audio focus. It reports whatever the WebView last pushed.
 - `MediaBridgePlugin` is the Capacitor plugin the WebView uses. It talks to the
   service through `MediaBridgeHub`, which outlives the Activity.
+- `WebPlaybackKeeper` keeps the WebView playing in the background, with or
+  without a car. While the page plays, it connects the app to
+  `ChillMediaService`, which media3 then runs as a foreground service, and it
+  holds a wake lock so the phone cannot sleep between tracks. The plugin
+  creates and releases it.
 - On the client, `syncPlayerToNative` pushes state and `handleNativeCommands`
   runs car commands. Both do nothing outside the native shell.
 
@@ -66,13 +71,21 @@ note which in the results). Each line names the requirement it checks.
 
 **Before anything else (the plan's go/no-go check)**
 
+Do this with no car connected, since a connected car also keeps the app alive.
+For the last item, pause from the lock screen instead of the car.
+
 - [ ] With the app in the background and the screen off, audio keeps playing.
 - [ ] With the screen off, a track advances to the next one on its own.
 - [ ] With the screen off, a pause from the car still pauses the phone.
 
-If any of these fail, stop. The WebView is being throttled in the background
-and phase 1 needs a foreground service that keeps it alive (see the plan's
-risks).
+If any of these fail, stop and check that the service is in the foreground
+while the page plays:
+
+```bash
+adb shell dumpsys activity services com.adalfonso.chill/.media.ChillMediaService
+```
+
+It should say `isForeground=true`.
 
 **Phase 1 behavior**
 
@@ -106,9 +119,9 @@ risks).
 
 - Phase 1 cannot tell "app closed" from "signed out", so one message covers
   both. The separate "sign in on phone" message arrives with phase 2.
-- The app asks for the notification permission in its manifest but does not
-  prompt for it. On Android 13 and newer the media notification stays hidden
-  until you allow it in Settings.
+- The app asks for the notification permission once, at first launch. If you
+  decline on Android 13 or newer, music still plays in the background but the
+  media notification stays hidden until you allow it in Settings.
 - If Android Auto cannot connect, check `adb logcat` for a rejected controller.
   The allowed package names live in `CallerAllowlist` and may need adjusting if
   Android Auto's package differs on your phone.
