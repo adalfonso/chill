@@ -17,6 +17,7 @@ import android.webkit.CookieManager;
 import androidx.media3.common.util.UnstableApi;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import com.adalfonso.chill.R;
 import com.adalfonso.chill.media.auth.ServerConfig;
 import com.adalfonso.chill.media.playback.QueueSnapshot;
 import com.adalfonso.chill.media.playback.QueueStore;
@@ -61,6 +62,7 @@ public class CarPlaybackTest {
   private final QueueStore store = QueueStore.forApp(context);
   private final CopyOnWriteArrayList<MirrorCommand> commands = new CopyOnWriteArrayList<>();
   private final CopyOnWriteArrayList<String> requests = new CopyOnWriteArrayList<>();
+  private volatile boolean loginEnded;
   private Optional<QueueSnapshot> realQueue = Optional.empty();
   private ServerSocket socket;
   private ServerConfig server;
@@ -142,6 +144,55 @@ public class CarPlaybackTest {
     assertEquals(List.of("One", "Two", "Three"), queueTitles());
     assertEquals("Three", currentTitle());
     assertTrue(controller.getPlaybackState().getPosition() >= 20_000);
+  }
+
+  @Test
+  public void a_login_ended_by_the_server_replaces_the_menu_until_the_next_sign_in()
+      throws Exception {
+    connect();
+    CopyOnWriteArrayList<List<String>> menus = openMenu();
+    waitUntil(() -> menus.size() == 1);
+
+    // The server refuses the login, but its cookie stays on the phone
+    loginEnded = true;
+    hub.markSignedOut();
+    waitUntil(() -> menus.size() == 2);
+
+    loginEnded = false;
+    setLogin("2");
+    hub.markSignedIn();
+    hub.publish(MirrorState.EMPTY);
+    waitUntil(() -> menus.size() == 3);
+
+    assertEquals(4, menus.get(0).size());
+    assertEquals(List.of(context.getString(R.string.car_sign_in_on_phone)), menus.get(1));
+    assertEquals(menus.get(0), menus.get(2));
+  }
+
+  /**
+   * Opens the top of the browse tree and keeps watching it, as Android Auto does.
+   *
+   * @return the titles shown, one list added each time the menu is loaded
+   */
+  private CopyOnWriteArrayList<List<String>> openMenu() {
+    CopyOnWriteArrayList<List<String>> menus = new CopyOnWriteArrayList<>();
+
+    onMain(
+        () ->
+            browser.subscribe(
+                browser.getRoot(),
+                new MediaBrowserCompat.SubscriptionCallback() {
+                  @Override
+                  public void onChildrenLoaded(
+                      String parentId, List<MediaBrowserCompat.MediaItem> children) {
+                    menus.add(
+                        children.stream()
+                            .map(item -> String.valueOf(item.getDescription().getTitle()))
+                            .toList());
+                  }
+                }));
+
+    return menus;
   }
 
   /** Connects through the older media interface, which is the one Android Auto uses. */
@@ -231,7 +282,12 @@ public class CarPlaybackTest {
     }
   }
 
-  /** Answers one request: the three tracks for a library route, silence for a song. */
+  /**
+   * Answers one request: the three tracks for a library route, silence for a song, or a refusal
+   * once the login has ended.
+   *
+   * @param client the connection to answer on
+   */
   private void answer(Socket client) {
     try (client) {
       BufferedReader request =
@@ -258,7 +314,10 @@ public class CarPlaybackTest {
               : ("{\"result\":{\"data\":[" + String.join(",", TRACKS) + "]}}")
                   .getBytes(StandardCharsets.UTF_8);
       String head =
-          "HTTP/1.1 200 OK\r\nContent-Length: " + body.length + "\r\nConnection: close\r\n\r\n";
+          "HTTP/1.1 "
+              + (loginEnded ? "401 Unauthorized" : "200 OK")
+              + "\r\nContent-Length: "
+              + body.length + "\r\nConnection: close\r\n\r\n";
       client.getOutputStream().write(head.getBytes(StandardCharsets.US_ASCII));
       client.getOutputStream().write(body);
     } catch (IOException e) {

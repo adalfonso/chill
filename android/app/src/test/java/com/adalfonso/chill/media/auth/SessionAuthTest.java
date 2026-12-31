@@ -211,4 +211,34 @@ public class SessionAuthTest {
     jar.byUrl.remove(REFRESH_URL);
     assertFalse(auth().hasLogin());
   }
+
+  @Test
+  public void a_refused_login_stops_counting_until_a_new_one_replaces_it() {
+    jar.byUrl.put(REFRESH_URL, "__Secure-access_token=a1; __Secure-refresh_token=r1");
+    transport = (m, u, h) -> Reply.of(401, "", List.of());
+    SessionAuth auth = auth();
+    boolean[] duringNotice = {true};
+    auth.addSignedOutListener(() -> duringNotice[0] = auth.hasLogin());
+
+    auth.refresh();
+    assertFalse("already gone when the listeners hear of it", duringNotice[0]);
+    assertFalse(auth.hasLogin());
+
+    // The access cookie expiring does not make it a different login
+    jar.byUrl.put(REFRESH_URL, "__Secure-refresh_token=r1");
+    assertFalse(auth.hasLogin());
+
+    jar.byUrl.put(REFRESH_URL, "__Secure-refresh_token=r2");
+    assertTrue(auth.hasLogin());
+  }
+
+  @Test
+  public void a_login_still_counts_when_the_server_cannot_answer() {
+    transport = (m, u, h) -> Reply.of(503, "", List.of());
+    SessionAuth auth = auth();
+
+    auth.refresh();
+
+    assertTrue(auth.hasLogin());
+  }
 }

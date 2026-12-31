@@ -4,18 +4,21 @@ import java.io.IOException;
 import java.net.ConnectException;
 import java.net.NoRouteToHostException;
 import java.net.UnknownHostException;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.LongSupplier;
+import java.util.stream.Collectors;
 import javax.net.ssl.SSLHandshakeException;
 
 /**
  * Keeps the native side signed in using the cookies the WebView already holds. Cookies
- * are read fresh from the jar for every refresh and never kept, so a refresh the web page
- * did in the meantime is picked up and an old token is never replayed. Only one refresh
- * runs at a time; callers that arrive during it share its result.
+ * are read fresh from the jar for every refresh, so a refresh the web page did in the
+ * meantime is picked up and an old token is never replayed. The only one remembered is a
+ * token the server refused, to know that it is no longer a login. Only one refresh runs at a
+ * time; callers that arrive during it share its result.
  */
 public final class SessionAuth {
 
@@ -54,6 +57,10 @@ public final class SessionAuth {
   private final List<Runnable> signedOutListeners = new CopyOnWriteArrayList<>();
   private final Object lock = new Object();
   private boolean refreshing;
+
+  /** The last refresh token the server refused, or null. It stays in the jar after that. */
+  private volatile String refusedToken;
+
   private Outcome lastOutcome = Outcome.TRANSIENT_FAILURE;
 
   /**
@@ -105,14 +112,16 @@ public final class SessionAuth {
 
   /**
    * Whether there is a login to refresh. Looks for the refresh cookie by name, since other cookies
-   * outlive a sign-out and the access cookie expires while still signed in.
+   * outlive a sign-out and the access cookie expires while still signed in. A token the server has
+   * refused does not count: when the server ends a login, its cookie stays in the jar until the
+   * next sign-in replaces it.
    *
-   * @return true when the refresh cookie is in the jar
+   * @return true when the jar holds a refresh cookie that has not been refused
    */
   public boolean hasLogin() {
-    String cookies = jar.cookies(server.refreshUrl());
+    String token = refreshToken(jar.cookies(server.refreshUrl()));
 
-    return cookies != null && cookies.contains("refresh_token=");
+    return !token.isEmpty() && !token.equals(refusedToken);
   }
 
   /**
@@ -218,7 +227,8 @@ public final class SessionAuth {
 
   /**
    * Sends one refresh. A 401 is retried once if the cookie changed in the meantime: the web page
-   * may have won the same rotation, and its new cookie is already in the jar.
+   * may have won the same rotation, and its new cookie is already in the jar. A token that is
+   * refused for good is remembered for {@link #hasLogin}.
    *
    * @param mayRetry whether a changed cookie earns one more try
    * @return how it ended
@@ -236,7 +246,13 @@ public final class SessionAuth {
     if (reply.status() == 401) {
       boolean changed = !Objects.equals(sent, jar.cookies(server.refreshUrl()));
 
-      return mayRetry && changed ? refreshOnce(false) : Outcome.SIGNED_OUT;
+      if (mayRetry && changed) {
+        return refreshOnce(false);
+      }
+
+      refusedToken = refreshToken(sent);
+
+      return Outcome.SIGNED_OUT;
     }
 
     if (reply.status() != 200 || reply.setCookies().isEmpty()) {
@@ -245,8 +261,25 @@ public final class SessionAuth {
 
     // Stored against the refresh URL, as a browser would: each cookie keeps its own path
     reply.setCookies().forEach(cookie -> jar.store(server.refreshUrl(), cookie));
+    refusedToken = null;
 
     return Outcome.REFRESHED;
+  }
+
+  /**
+   * Picks the refresh token out of a {@code Cookie} header. The rest is left out because the access
+   * cookie in it can expire on its own, which would make the same login look like a new one.
+   *
+   * @param cookies the header value, or null
+   * @return the refresh cookie with its name, or an empty string when there is none
+   */
+  private static String refreshToken(String cookies) {
+    return cookies == null
+        ? ""
+        : Arrays.stream(cookies.split(";"))
+            .map(String::trim)
+            .filter(cookie -> cookie.contains("refresh_token="))
+            .collect(Collectors.joining("; "));
   }
 
   /**
