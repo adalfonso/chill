@@ -22,6 +22,10 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
+    // Lets unit tests read the request list shared with the web tests
+    sourceSets {
+        test.resources.srcDirs += '../../tests/fixtures'
+    }
 }
 
 repositories {
@@ -37,6 +41,10 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     implementation "androidx.media3:media3-session:$media3Version"
+    implementation "androidx.media3:media3-exoplayer:$media3Version"
+    implementation "androidx.media3:media3-datasource:$media3Version"
+    // Only for CarConnection, which says whether the phone is connected to a car
+    implementation "androidx.car.app:app:$carAppVersion"
     testImplementation "junit:junit:$junitVersion"
     // Android's own org.json is a stub in local unit tests, so use the real one
     testImplementation "org.json:json:$orgJsonVersion"

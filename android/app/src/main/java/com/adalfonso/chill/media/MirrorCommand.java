@@ -3,20 +3,23 @@ package com.adalfonso.chill.media;
 import java.util.Locale;
 
 /**
- * A button press from the car, on its way to the web player.
+ * A command for the web player: a button press from the car, or the app's own request to stop
+ * remote-controlling another device.
  *
  * @param action what the car asked for
  * @param positionSeconds the target position; only used for a seek
  */
 public record MirrorCommand(Action action, double positionSeconds) {
 
-  /** What the car can ask the phone's player to do. */
+  /** What the phone's player can be asked to do. */
   public enum Action {
     PLAY,
     PAUSE,
     NEXT,
     PREVIOUS,
-    SEEK;
+    SEEK,
+    /** Stop remote-controlling another Chill device. */
+    DISCONNECT_REMOTE;
 
     /** The lowercase name the web page knows this action by, such as {@code pause}. */
     public String wireName() {

@@ -17,6 +17,12 @@ import vite_config from "./vite.config";
 export default defineConfig({
   resolve: {
     alias: {
+      // The app's "@prisma/client" alias also matches this subpath, which the
+      // generated client imports from the real package. First match wins.
+      "@prisma/client/runtime": path.resolve(
+        __dirname,
+        "./node_modules/@prisma/client/runtime",
+      ),
       ...vite_config.resolve?.alias,
       "@controllers": path.resolve(__dirname, "./server/controllers"),
       "@middleware": path.resolve(__dirname, "./server/middleware"),

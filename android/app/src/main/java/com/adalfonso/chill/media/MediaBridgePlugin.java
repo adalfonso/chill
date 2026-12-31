@@ -1,6 +1,12 @@
 package com.adalfonso.chill.media;
 
+import android.content.Context;
 import android.net.Uri;
+import com.adalfonso.chill.media.auth.HttpTransport;
+import com.adalfonso.chill.media.auth.ServerConfig;
+import com.adalfonso.chill.media.auth.SessionAuth;
+import com.adalfonso.chill.media.auth.WebViewCookieJar;
+import com.adalfonso.chill.media.playback.QueueStore;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -19,10 +25,21 @@ public final class MediaBridgePlugin extends Plugin {
 
   private static final String LOGIN_PATH = "/auth/login";
 
-  /** Tells the hub to send car commands to this plugin. */
+  private SavedQueueCleanup savedQueueCleanup;
+
+  /** Tells the hub to send car commands to this plugin, and prepares the sign-out cleanup. */
   @Override
   public void load() {
-    MediaBridgeHub.instance().setCommandSink(this::deliverCommand);
+    MediaBridgeHub hub = MediaBridgeHub.instance();
+    Context context = getContext();
+    SessionAuth auth =
+        new SessionAuth(
+            new WebViewCookieJar(), new HttpTransport(), ServerConfig.fromCapacitor(context));
+
+    hub.setCommandSink(this::deliverCommand);
+    savedQueueCleanup =
+        new SavedQueueCleanup(
+            hub, auth, QueueStore.forApp(context), task -> new Thread(task).start());
   }
 
   /** Called from JavaScript: stores the web player's state so the car can show it. */
@@ -37,19 +54,30 @@ public final class MediaBridgePlugin extends Plugin {
   }
 
   /**
-   * Runs before each page load and reports it to {@link #applyNavigation}. Returns null: it
-   * never takes over a navigation.
+   * Runs before each page load and reports it to {@link #applyNavigation}, and the login page to
+   * {@link SavedQueueCleanup} as well.
+   *
+   * @param url the page about to load
+   * @return always null: it never takes over a navigation
    */
   @Override
   public Boolean shouldOverrideLoad(Uri url) {
     applyNavigation(MediaBridgeHub.instance(), url.getPath());
 
+    if (isLoginPath(url.getPath())) {
+      savedQueueCleanup.onLoginPage();
+    }
+
     return null;
   }
 
   /**
-   * Reacts to a page load: the login page means the user signed out, so the car view is cleared
-   * and late pushes from the old page are ignored; any other page lifts that block.
+   * Reacts to a page load: the login page means the page has no working login, because the user signed
+   * out or the access cookie expired. The car view is cleared and late pushes from the old page
+   * are ignored; any other page lifts that block.
+   *
+   * @param hub what to tell
+   * @param path the path of the page about to load
    */
   static void applyNavigation(MediaBridgeHub hub, String path) {
     if (isLoginPath(path)) {

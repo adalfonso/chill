@@ -7,9 +7,11 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeFalse;
 
 import android.content.ComponentName;
 import android.content.Context;
+import android.webkit.CookieManager;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
@@ -20,6 +22,11 @@ import androidx.media3.session.SessionToken;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import com.adalfonso.chill.R;
+import com.adalfonso.chill.media.auth.HttpTransport;
+import com.adalfonso.chill.media.auth.ServerConfig;
+import com.adalfonso.chill.media.auth.SessionAuth;
+import com.adalfonso.chill.media.auth.WebViewCookieJar;
+import com.adalfonso.chill.media.library.LibraryTree;
 import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -47,6 +54,8 @@ public class ChillMediaServiceTest {
   private final CopyOnWriteArrayList<MirrorCommand> commands = new CopyOnWriteArrayList<>();
   private MediaBrowser browser;
 
+  private final ServerConfig server = ServerConfig.fromCapacitor(context);
+
   @Before
   public void setUp() {
     hub.clear();
@@ -60,6 +69,7 @@ public class ChillMediaServiceTest {
     }
 
     hub.teardown();
+    setCookie("test_refresh_token=; Path=/auth/refresh; Secure; Max-Age=0");
   }
 
   private void connect() throws Exception {
@@ -87,13 +97,6 @@ public class ChillMediaServiceTest {
     browser = future.get(15, TimeUnit.SECONDS);
   }
 
-  private String rootChildTitle() throws Exception {
-    LibraryResult<ImmutableList<MediaItem>> children =
-        onMain(() -> browser.getChildren("chill-root", 0, 10, null)).get(10, TimeUnit.SECONDS);
-
-    return children.value.get(0).mediaMetadata.title.toString();
-  }
-
   private static MirrorState playingTrack() {
     return new MirrorState.Builder()
         .track("7", "Test Song", "Test Artist", "Test Album", 200_000)
@@ -103,7 +106,9 @@ public class ChillMediaServiceTest {
   }
 
   @Test
-  public void with_nothing_pushed_the_browse_root_holds_only_the_message() throws Exception {
+  public void the_browse_root_lists_shuffle_playlists_albums_and_artists() throws Exception {
+    // A stand-in refresh cookie under its own name, so a real login is left alone
+    setCookie("test_refresh_token=1; Path=/auth/refresh; Secure");
     connect();
 
     LibraryResult<MediaItem> root = onMain(() -> browser.getLibraryRoot(null)).get(10, TimeUnit.SECONDS);
@@ -112,50 +117,54 @@ public class ChillMediaServiceTest {
     LibraryResult<ImmutableList<MediaItem>> children =
         onMain(() -> browser.getChildren(root.value.mediaId, 0, 10, null)).get(10, TimeUnit.SECONDS);
 
+    assertEquals(
+        java.util.List.of(
+            context.getString(R.string.car_shuffle_all),
+            context.getString(R.string.car_playlists),
+            context.getString(R.string.car_albums),
+            context.getString(R.string.car_artists)),
+        children.value.stream()
+            .map(item -> item.mediaMetadata.title.toString())
+            .collect(java.util.stream.Collectors.toList()));
+  }
+
+  @Test
+  public void the_browse_root_can_be_read_in_pages() throws Exception {
+    setCookie("test_refresh_token=1; Path=/auth/refresh; Secure");
+    connect();
+
+    // More entries than asked for would make media3 throw and take the app down
+    assertEquals(3, rootPage(0, 3).size());
+    assertEquals(1, rootPage(1, 3).size());
+    assertEquals(0, rootPage(2, 3).size());
+  }
+
+  /** Reads one page of the top of the browse tree. */
+  private ImmutableList<MediaItem> rootPage(int page, int size) throws Exception {
+    return onMain(() -> browser.getChildren(LibraryTree.ROOT, page, size, null))
+        .get(10, TimeUnit.SECONDS)
+        .value;
+  }
+
+  @Test
+  public void a_signed_out_car_sees_only_the_sign_in_message() throws Exception {
+    // Skipped rather than signing a real user out
+    assumeFalse(
+        new SessionAuth(new WebViewCookieJar(), new HttpTransport(), server).hasLogin());
+    connect();
+
+    LibraryResult<ImmutableList<MediaItem>> children =
+        onMain(() -> browser.getChildren(LibraryTree.ROOT, 0, 10, null)).get(10, TimeUnit.SECONDS);
+
     assertEquals(1, children.value.size());
     assertEquals(
-        context.getString(R.string.car_start_on_phone),
+        context.getString(R.string.car_sign_in_on_phone),
         children.value.get(0).mediaMetadata.title.toString());
   }
 
-  @Test
-  public void the_browse_list_follows_the_phone_and_tells_the_car_to_reload() throws Exception {
-    AtomicInteger changes = new AtomicInteger();
-    connect(changes);
-    onMain(() -> browser.subscribe("chill-root", null));
-    String message = context.getString(R.string.car_start_on_phone);
-    assertEquals(message, rootChildTitle());
-
-    // The phone becomes ready: the message must give way to the track on its own
-    hub.publish(playingTrack());
-    waitUntil(() -> changes.get() >= 1);
-    assertEquals("Test Song", rootChildTitle());
-
-    // The phone signs out: back to the message
-    int before = changes.get();
-    hub.clear();
-    waitUntil(() -> changes.get() > before);
-    assertEquals(message, rootChildTitle());
-  }
-
-  @Test
-  public void position_only_updates_do_not_reload_the_browse_list() throws Exception {
-    hub.publish(playingTrack());
-    AtomicInteger changes = new AtomicInteger();
-    connect(changes);
-    onMain(() -> browser.subscribe("chill-root", null));
-    waitUntil(() -> browser.getCurrentMediaItem() != null);
-    int before = changes.get();
-
-    hub.publish(
-        new MirrorState.Builder()
-            .track("7", "Test Song", "Test Artist", "Test Album", 200_000)
-            .playback(true, false, 90_000)
-            .queue(true, true)
-            .build());
-    Thread.sleep(800);
-
-    assertEquals(before, changes.get());
+  /** Puts a cookie in the WebView's jar, or expires one. */
+  private void setCookie(String cookie) throws Exception {
+    onMain(() -> CookieManager.getInstance().setCookie(server.refreshUrl(), cookie));
   }
 
   @Test
@@ -282,7 +291,7 @@ public class ChillMediaServiceTest {
   }
 
   @Test
-  public void remote_control_shows_the_message_even_with_a_local_track() throws Exception {
+  public void remote_control_shows_no_current_item_even_with_a_local_track() throws Exception {
     hub.publish(
         new MirrorState.Builder()
             .track("7", "Remote Song", "A", "B", 100_000)
@@ -291,11 +300,16 @@ public class ChillMediaServiceTest {
             .build());
     connect();
 
-    LibraryResult<ImmutableList<MediaItem>> children =
-        onMain(() -> browser.getChildren("chill-root", 0, 10, null)).get(10, TimeUnit.SECONDS);
-
     assertNull(onMain(() -> browser.getCurrentMediaItem()));
-    assertEquals(1, children.value.size());
+  }
+
+  @Test
+  public void the_car_may_choose_something_to_play_while_nothing_is_playing() throws Exception {
+    connect();
+
+    assertTrue(onMain(() -> browser.isCommandAvailable(Player.COMMAND_SET_MEDIA_ITEM)));
+    assertTrue(onMain(() -> browser.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)));
+    assertTrue(onMain(() -> browser.isCommandAvailable(Player.COMMAND_PREPARE)));
   }
 
   @Test

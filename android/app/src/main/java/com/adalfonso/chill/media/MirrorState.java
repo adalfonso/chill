@@ -54,11 +54,23 @@ public final class MirrorState {
   }
 
   /**
-   * Whether the car should show its "start playback on the phone" message: nothing is playing here,
-   * or the phone is remote-controlling another device.
+   * Whether the mirror has nothing to show: nothing is playing here, or the phone is
+   * remote-controlling another device.
+   *
+   * @return true when there is nothing to show
    */
   public boolean showMessage() {
     return !hasTrack || remote;
+  }
+
+  /**
+   * Whether the phone itself is playing. While it remote-controls another device, the page reports
+   * that device's playback as its own, which does not count.
+   *
+   * @return true when sound is coming from the web page
+   */
+  public boolean playingHere() {
+    return isPlaying && !remote;
   }
 
   /**

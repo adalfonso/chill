@@ -53,6 +53,15 @@
             </intent-filter>
         </service>
 
+        <!--
+            Hands album covers to Android Auto, which only shows list pictures
+            that have a local address. Read-only, and covers are all it serves.
+        -->
+        <provider
+            android:name=".media.library.CoverProvider"
+            android:authorities="${applicationId}.covers"
+            android:exported="true" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
